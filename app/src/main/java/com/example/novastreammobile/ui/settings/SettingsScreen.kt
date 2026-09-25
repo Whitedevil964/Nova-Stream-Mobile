@@ -46,6 +46,7 @@ import com.example.novastreammobile.theme.CinemaAccent
 import com.example.novastreammobile.theme.CinemaBorder
 import com.example.novastreammobile.theme.CinemaElevated
 import com.example.novastreammobile.ui.components.SubtitlePreviewBox
+import com.example.novastreammobile.ui.components.bounceClick
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -1122,7 +1123,7 @@ fun AudioOptionCard(
                 color = if (isSelected) CinemaAccent else CinemaBorder,
                 shape = RoundedCornerShape(12.dp)
             )
-            .clickable(onClick = onClick)
+            .bounceClick(onClick = onClick)
             .padding(12.dp)
     ) {
         Column {
@@ -1143,7 +1144,9 @@ fun AudioOptionCard(
                             color = Color.White,
                             fontSize = 9.sp,
                             fontWeight = FontWeight.ExtraBold,
-                            letterSpacing = 0.5.sp
+                            letterSpacing = 0.5.sp,
+                            maxLines = 1,
+                            softWrap = false
                         )
                     }
                 } else {
@@ -1156,7 +1159,9 @@ fun AudioOptionCard(
                             text = badge,
                             color = Color.White.copy(alpha = 0.4f),
                             fontSize = 8.sp,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            softWrap = false
                         )
                     }
                 }
@@ -1196,7 +1201,7 @@ fun QualityCard(
                 color = if (isSelected) CinemaAccent else CinemaBorder,
                 shape = RoundedCornerShape(12.dp)
             )
-            .clickable(onClick = onClick)
+            .bounceClick(onClick = onClick)
             .padding(12.dp)
     ) {
         Column {
@@ -1209,19 +1214,23 @@ fun QualityCard(
                     text = label,
                     fontWeight = FontWeight.Bold,
                     color = if (isSelected) Color.White else Color.White.copy(alpha = 0.85f),
-                    fontSize = 13.sp
+                    fontSize = 12.5.sp,
+                    modifier = Modifier.weight(1f, fill = false)
                 )
                 if (isSelected) {
+                    Spacer(modifier = Modifier.width(4.dp))
                     Box(
                         modifier = Modifier
                             .background(CinemaAccent, RoundedCornerShape(4.dp))
-                            .padding(horizontal = 5.dp, vertical = 2.dp)
+                            .padding(horizontal = 6.dp, vertical = 2.dp)
                     ) {
                         Text(
                             text = "ACTIVE",
                             color = Color.White,
                             fontSize = 8.sp,
-                            fontWeight = FontWeight.ExtraBold
+                            fontWeight = FontWeight.ExtraBold,
+                            maxLines = 1,
+                            softWrap = false
                         )
                     }
                 }

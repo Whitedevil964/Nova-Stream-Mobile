@@ -15,6 +15,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Sort
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.material3.TabRowDefaults.tabIndicatorOffset
@@ -53,6 +54,7 @@ fun LibraryScreen(
     viewModel: LibraryViewModel = androidx.lifecycle.viewmodel.compose.viewModel()
 ) {
     val context = LocalContext.current
+    val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
     val coroutineScope = rememberCoroutineScope()
 
     val libraryAnimeList by viewModel.libraryAnimeList.collectAsState(initial = emptyList())
@@ -247,7 +249,12 @@ fun LibraryScreen(
             tabTitles.forEachIndexed { index, title ->
                 Tab(
                     selected = selectedTab == index,
-                    onClick = { selectedTab = index },
+                    onClick = {
+                        if (selectedTab != index) {
+                            haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
+                            selectedTab = index
+                        }
+                    },
                     text = {
                         Text(
                             text = title,
@@ -280,7 +287,7 @@ fun LibraryScreen(
                             modifier = Modifier
                                 .weight(1f)
                                 .horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             StatusFilterChip("All", watchlistFilter == "all") { watchlistFilter = "all" }
                             StatusFilterChip("Watching", watchlistFilter == "watching") { watchlistFilter = "watching" }
@@ -290,9 +297,12 @@ fun LibraryScreen(
 
                         // Sort Button
                         Box {
-                            IconButton(onClick = { showSortMenu = !showSortMenu }) {
+                            IconButton(
+                                onClick = { showSortMenu = !showSortMenu },
+                                modifier = Modifier.bounceClick { showSortMenu = !showSortMenu }
+                            ) {
                                 Icon(
-                                    imageVector = Icons.Filled.Sort,
+                                    imageVector = Icons.AutoMirrored.Filled.Sort,
                                     contentDescription = "Sort",
                                     tint = if (sortBy != "recent") CinemaAccent else Color.White.copy(alpha = 0.7f),
                                     modifier = Modifier.size(20.dp)
@@ -712,10 +722,10 @@ fun StatusFilterChip(
     ) {
         Text(
             text = label,
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
-            fontSize = 12.sp,
-            fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
-            color = if (selected) Color.White else Color.White.copy(alpha = 0.7f)
+            modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp),
+            fontSize = 11.5.sp,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+            color = if (selected) Color.White else Color.White.copy(alpha = 0.75f)
         )
     }
 }

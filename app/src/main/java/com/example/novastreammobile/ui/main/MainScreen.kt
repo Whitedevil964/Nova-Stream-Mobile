@@ -1,9 +1,12 @@
 package com.example.novastreammobile.ui.main
 
 import androidx.compose.animation.*
-import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -59,6 +62,7 @@ fun MainScreen(
     val icons = listOf(Icons.Filled.Home, Icons.AutoMirrored.Filled.List, Icons.Filled.Star, Icons.Filled.Settings)
 
     val context = LocalContext.current
+    val haptic = LocalHapticFeedback.current
     val networkMonitor = remember { NetworkMonitor(context) }
     val isOnline by networkMonitor.isOnline.collectAsState(initial = true)
 
@@ -230,12 +234,21 @@ fun MainScreen(
                                 ) {
                                     items.forEachIndexed { index, item ->
                                         val isSelected = selectedItem == index
+                                        val iconScale by animateFloatAsState(
+                                            targetValue = if (isSelected) 1.15f else 1.0f,
+                                            animationSpec = spring(
+                                                dampingRatio = Spring.DampingRatioMediumBouncy,
+                                                stiffness = Spring.StiffnessMedium
+                                            ),
+                                            label = "navIconScale"
+                                        )
                                         NavigationBarItem(
                                             icon = {
                                                 Icon(
                                                     imageVector = icons[index],
                                                     contentDescription = item,
-                                                    tint = if (isSelected) Color.White else Color.White.copy(alpha = 0.45f)
+                                                    tint = if (isSelected) Color.White else Color.White.copy(alpha = 0.45f),
+                                                    modifier = Modifier.scale(iconScale)
                                                 )
                                             },
                                             label = {
@@ -247,7 +260,12 @@ fun MainScreen(
                                                 )
                                             },
                                             selected = isSelected,
-                                            onClick = { selectedItem = index },
+                                            onClick = {
+                                                if (selectedItem != index) {
+                                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                    selectedItem = index
+                                                }
+                                            },
                                             colors = NavigationBarItemDefaults.colors(
                                                 indicatorColor = CinemaAccent.copy(alpha = 0.35f),
                                                 selectedIconColor = Color.White,

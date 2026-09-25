@@ -30,6 +30,7 @@ import com.example.novastreammobile.data.local.AppDatabase
 import com.example.novastreammobile.theme.CinemaAccent
 import com.example.novastreammobile.theme.CinemaBorder
 import com.example.novastreammobile.theme.CinemaElevated
+import com.example.novastreammobile.ui.components.bounceClick
 import java.util.Calendar
 import java.util.Locale
 
@@ -403,6 +404,7 @@ fun MetricCard(
 ) {
     Box(
         modifier = modifier
+            .bounceClick { }
             .clip(RoundedCornerShape(16.dp))
             .background(CinemaElevated)
             .border(1.dp, CinemaBorder, RoundedCornerShape(16.dp))

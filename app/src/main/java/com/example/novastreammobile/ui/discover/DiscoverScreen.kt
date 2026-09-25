@@ -33,7 +33,7 @@ import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Sort
+import androidx.compose.material.icons.automirrored.filled.Sort
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.WifiOff
 import androidx.compose.material3.*
@@ -308,7 +308,7 @@ fun DiscoverScreen(
                             if (isSelected) CinemaAccent else Color.White.copy(alpha = 0.1f),
                             RoundedCornerShape(20.dp)
                         )
-                        .clickable { viewModel.setGenre(genre) }
+                        .bounceClick { viewModel.setGenre(genre) }
                         .padding(horizontal = 13.dp, vertical = 6.dp)
                 ) {
                     Text(
@@ -336,7 +336,7 @@ fun DiscoverScreen(
                     .clip(RoundedCornerShape(8.dp))
                     .background(if (selectedSort != AnimeSortOption.POPULARITY) CinemaAccent.copy(alpha = 0.15f) else Color(0xFF141522))
                     .border(0.8.dp, if (selectedSort != AnimeSortOption.POPULARITY) CinemaAccent else CinemaBorder, RoundedCornerShape(8.dp))
-                    .clickable {
+                    .bounceClick {
                         val nextOption = when (selectedSort) {
                             AnimeSortOption.POPULARITY -> AnimeSortOption.SCORE
                             AnimeSortOption.SCORE -> AnimeSortOption.TITLE
@@ -347,7 +347,7 @@ fun DiscoverScreen(
                     .padding(horizontal = 9.dp, vertical = 4.dp)
             ) {
                 Icon(
-                    imageVector = Icons.Filled.Sort,
+                    imageVector = Icons.AutoMirrored.Filled.Sort,
                     contentDescription = "Sort",
                     tint = if (selectedSort != AnimeSortOption.POPULARITY) CinemaAccent else CinemaAccent.copy(alpha = 0.7f),
                     modifier = Modifier.size(13.dp)
@@ -373,7 +373,7 @@ fun DiscoverScreen(
                             .clip(RoundedCornerShape(8.dp))
                             .background(if (isSelected) CinemaAccent.copy(alpha = 0.25f) else Color.Transparent)
                             .border(0.8.dp, if (isSelected) CinemaAccent else Color.White.copy(alpha = 0.1f), RoundedCornerShape(8.dp))
-                            .clickable { viewModel.setStatus(status) }
+                            .bounceClick { viewModel.setStatus(status) }
                             .padding(horizontal = 8.dp, vertical = 3.dp)
                     ) {
                         Text(
