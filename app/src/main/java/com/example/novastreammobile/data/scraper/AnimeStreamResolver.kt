@@ -52,7 +52,11 @@ object AnimeStreamResolver {
         onStatusUpdate: (String) -> Unit = {}
     ): Result<ResolvedStream> = withContext(Dispatchers.IO) {
         try {
-            val audioLabel = if (audioLanguage == "en-US") "English Dub" else "Japanese Sub"
+            val audioLabel = when (audioLanguage) {
+                "hi-IN" -> "Hindi Dub"
+                "en-US" -> "English Dub"
+                else -> "Japanese Sub"
+            }
             onStatusUpdate("Searching anime catalog ($audioLabel)...")
             Log.d(TAG, "Resolving anime: '$title' (alt: '$alternativeTitle'), Ep: $episodeNumber, Lang: $audioLanguage")
 
@@ -65,10 +69,10 @@ object AnimeStreamResolver {
             Log.d(TAG, "Found ${candidateSlugs.size} candidate slugs: $candidateSlugs")
 
             // Determine language priority: preferred language first, then fallback
-            val langPriority = if (audioLanguage == "en-US") {
-                listOf("en-US", "ja-JP")
-            } else {
-                listOf("ja-JP", "en-US")
+            val langPriority = when (audioLanguage) {
+                "hi-IN" -> listOf("hi-IN", "ja-JP", "en-US")
+                "en-US" -> listOf("en-US", "ja-JP")
+                else -> listOf("ja-JP", "en-US")
             }
 
             // 2. Iterate through candidate slugs and languages
@@ -76,7 +80,11 @@ object AnimeStreamResolver {
                 Log.d(TAG, "Evaluating candidate slug: '$slug'")
 
                 for (lang in langPriority) {
-                    val langText = if (lang == "en-US") "English Dub" else "Japanese Sub"
+                    val langText = when (lang) {
+                        "hi-IN" -> "Hindi Dub"
+                        "en-US" -> "English Dub"
+                        else -> "Japanese Sub"
+                    }
                     onStatusUpdate("Locating Episode $episodeNumber ($langText)...")
 
                     val episodePath = findEpisodePath(slug, episodeNumber, lang)
@@ -210,6 +218,11 @@ object AnimeStreamResolver {
 
     private fun findEpisodePath(slug: String, epNum: Int, lang: String): String? {
         val page = ((epNum - 1) / 100) + 1
+        if (lang == "hi-IN") {
+            val res1 = queryEpisodeList(slug, epNum, page, "hi")
+            if (res1 != null) return res1
+            return queryEpisodeList(slug, epNum, page, "hi-IN")
+        }
         return queryEpisodeList(slug, epNum, page, lang)
     }
 
