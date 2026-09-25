@@ -47,13 +47,17 @@ object EpisodeDownloadManager {
         return legacyFile.exists() && legacyFile.length() > 1024 * 1024
     }
 
+    fun hasActiveDownloads(): Boolean = activeJobs.values.any { it.isActive }
+
     fun startDownload(
         context: Context,
         animeId: String,
         animeTitle: String,
         episodeNumber: Int,
         posterUrl: String?,
-        audioLanguage: String = "ja-JP"
+        audioLanguage: String = "ja-JP",
+        onProgress: ((Int) -> Unit)? = null,
+        onComplete: ((Boolean) -> Unit)? = null
     ) {
         val downloadId = getDownloadId(animeId, episodeNumber)
         val appContext = context.applicationContext
@@ -164,7 +168,7 @@ object EpisodeDownloadManager {
 
                 // 3. Download HLS Playlist and segments
                 downloadHlsStream(
-                    sourceUrl = sourceUrl!!,
+                    sourceUrl = sourceUrl,
                     referer = referer,
                     userAgent = userAgent,
                     partFile = partFile,
@@ -172,11 +176,14 @@ object EpisodeDownloadManager {
                     destinationFile = destinationFile,
                     downloadId = downloadId,
                     downloadDao = downloadDao,
-                    initialEntity = initialEntity
+                    initialEntity = initialEntity,
+                    onProgress = onProgress,
+                    onComplete = onComplete
                 )
 
             } catch (e: CancellationException) {
                 Log.i(TAG, "Download job cancelled for $downloadId")
+                onComplete?.invoke(false)
                 val status = downloadDao.getDownload(downloadId)?.status
                 if (status != "PAUSED") {
                     if (partFile.exists()) partFile.delete()
@@ -184,6 +191,7 @@ object EpisodeDownloadManager {
                 }
             } catch (e: Exception) {
                 Log.e(TAG, "Download error for $downloadId", e)
+                onComplete?.invoke(false)
                 val status = downloadDao.getDownload(downloadId)?.status
                 if (status != "PAUSED") {
                     if (partFile.exists()) partFile.delete()
@@ -207,7 +215,9 @@ object EpisodeDownloadManager {
         destinationFile: File,
         downloadId: String,
         downloadDao: com.example.novastreammobile.data.local.DownloadDao,
-        initialEntity: DownloadEntity
+        initialEntity: DownloadEntity,
+        onProgress: ((Int) -> Unit)? = null,
+        onComplete: ((Boolean) -> Unit)? = null
     ) = withContext(Dispatchers.IO) {
         // Fetch root playlist
         val playlistRequest = Request.Builder()
@@ -326,6 +336,7 @@ object EpisodeDownloadManager {
                         downloadedBytes = currentBytes,
                         status = "DOWNLOADING"
                     )
+                    onProgress?.invoke((currentProgress * 100).toInt())
                 }
             }
         }
@@ -348,6 +359,7 @@ object EpisodeDownloadManager {
                         downloadedAt = System.currentTimeMillis()
                     )
                 )
+                onComplete?.invoke(true)
             } else {
                 throw Exception("Failed to rename temporary part file")
             }

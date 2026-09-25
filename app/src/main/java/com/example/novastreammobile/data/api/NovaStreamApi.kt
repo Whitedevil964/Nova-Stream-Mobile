@@ -105,4 +105,20 @@ interface NovaStreamApi {
     suspend fun getAnimeDetails(
         @Path("id") id: Int
     ): JikanResponse<JikanAnime>
+
+    @GET("anime/{id}/recommendations")
+    suspend fun getAnimeRecommendations(
+        @Path("id") id: Int
+    ): JikanResponse<List<JikanRecommendationItem>>
 }
+
+data class JikanRecommendationEntry(
+    val mal_id: Int,
+    val title: String,
+    val images: JikanImages? = null
+)
+
+data class JikanRecommendationItem(
+    val entry: JikanRecommendationEntry,
+    val votes: Int = 0
+)

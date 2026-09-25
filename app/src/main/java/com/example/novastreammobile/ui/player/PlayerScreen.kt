@@ -436,6 +436,11 @@ fun PlayerScreen(
             delay(1000)
             val player = exoPlayer ?: break
             playbackPosMs = player.currentPosition
+            val dur = player.duration
+            if (dur > 30_000L && playbackPosMs >= (dur - 15_000L) && !autoAdvanceCancelled && !showAutoAdvanceOverlay) {
+                showAutoAdvanceOverlay = true
+                autoAdvanceCountdown = 5
+            }
             counter++
             if (counter >= 5) {
                 counter = 0

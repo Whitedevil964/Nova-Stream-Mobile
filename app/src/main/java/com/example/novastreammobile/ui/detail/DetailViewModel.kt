@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.example.novastreammobile.data.api.ApiClient
 import com.example.novastreammobile.data.api.EpisodeCountResolver
 import com.example.novastreammobile.data.api.JikanAnime
+import com.example.novastreammobile.data.api.JikanRecommendationItem
 import com.example.novastreammobile.data.local.AnimeEntity
 import com.example.novastreammobile.data.local.DownloadEntity
 import com.example.novastreammobile.data.local.WatchHistoryEntity
@@ -38,6 +39,9 @@ class DetailViewModel(
     private val _resolvedEpisodeCount = MutableStateFlow<Int?>(null)
     val resolvedEpisodeCount: StateFlow<Int?> = _resolvedEpisodeCount.asStateFlow()
 
+    private val _recommendations = MutableStateFlow<List<JikanRecommendationItem>>(emptyList())
+    val recommendations: StateFlow<List<JikanRecommendationItem>> = _recommendations.asStateFlow()
+
     fun loadDetails(animeId: String, initialTitle: String) {
         val id = animeId.toIntOrNull() ?: return
         viewModelScope.launch(Dispatchers.IO) {
@@ -56,6 +60,36 @@ class DetailViewModel(
             } finally {
                 _isLoading.value = false
             }
+
+            // Fetch recommendations
+            try {
+                val recsRes = ApiClient.api.getAnimeRecommendations(id)
+                if (recsRes.data.isNotEmpty()) {
+                    _recommendations.value = recsRes.data.take(12)
+                } else {
+                    loadFallbackRecommendations()
+                }
+            } catch (_: Exception) {
+                loadFallbackRecommendations()
+            }
+        }
+    }
+
+    private suspend fun loadFallbackRecommendations() {
+        try {
+            val topRes = ApiClient.api.getTopAnime(limit = 12)
+            val mapped = topRes.data.map { anime ->
+                JikanRecommendationItem(
+                    entry = com.example.novastreammobile.data.api.JikanRecommendationEntry(
+                        mal_id = anime.mal_id,
+                        title = anime.title_english?.takeIf { it.isNotBlank() } ?: anime.title,
+                        images = anime.images
+                    )
+                )
+            }
+            _recommendations.value = mapped
+        } catch (_: Exception) {
+            // Keep empty if network completely down
         }
     }
 

@@ -133,4 +133,41 @@ object NovaStreamNotificationHelper {
             // Permission revoked
         }
     }
+
+    fun createDownloadProgressNotification(
+        context: Context,
+        animeTitle: String,
+        episodeNumber: Int,
+        progressPercent: Int,
+        downloadId: String
+    ): android.app.Notification {
+        createNotificationChannels(context)
+
+        return NotificationCompat.Builder(context, CHANNEL_DOWNLOADS)
+            .setSmallIcon(R.drawable.ic_novastream_logo)
+            .setContentTitle("Downloading $animeTitle")
+            .setContentText("Episode $episodeNumber • $progressPercent%")
+            .setProgress(100, progressPercent, false)
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .build()
+    }
+
+    fun showDownloadCompleteNotification(
+        context: Context,
+        animeTitle: String,
+        episodeNumber: Int,
+        downloadId: String
+    ) {
+        createNotificationChannels(context)
+        val notif = NotificationCompat.Builder(context, CHANNEL_DOWNLOADS)
+            .setSmallIcon(R.drawable.ic_novastream_logo)
+            .setContentTitle("Download Complete")
+            .setContentText("$animeTitle • Episode $episodeNumber is ready to watch offline")
+            .setAutoCancel(true)
+            .build()
+        try {
+            NotificationManagerCompat.from(context).notify(downloadId.hashCode(), notif)
+        } catch (_: SecurityException) {}
+    }
 }

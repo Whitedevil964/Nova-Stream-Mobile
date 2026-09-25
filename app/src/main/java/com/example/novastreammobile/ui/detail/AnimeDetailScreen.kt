@@ -43,6 +43,7 @@ import com.example.novastreammobile.data.api.ApiClient
 import com.example.novastreammobile.data.api.EpisodeCountResolver
 import com.example.novastreammobile.data.api.JikanAnime
 import com.example.novastreammobile.data.download.EpisodeDownloadManager
+import com.example.novastreammobile.data.download.NovaStreamDownloadService
 import com.example.novastreammobile.data.local.AppDatabase
 import com.example.novastreammobile.data.local.WatchHistoryEntity
 import com.example.novastreammobile.theme.CinemaAccent
@@ -60,6 +61,7 @@ fun AnimeDetailScreen(
     initialPoster: String,
     onBackClick: () -> Unit,
     onPlayEpisode: (episodeNumber: Int, title: String, alternativeTitle: String?, localFilePath: String?) -> Unit,
+    onOpenAnime: ((id: String, title: String, poster: String) -> Unit)? = null,
     viewModel: DetailViewModel = androidx.lifecycle.viewmodel.compose.viewModel()
 ) {
     BackHandler {
@@ -72,6 +74,7 @@ fun AnimeDetailScreen(
     val animeDetails by viewModel.animeDetails.collectAsState()
     val isLoading by viewModel.isLoading.collectAsState()
     val resolvedEpisodeCount by viewModel.resolvedEpisodeCount.collectAsState()
+    val recommendations by viewModel.recommendations.collectAsState()
 
     LaunchedEffect(animeId) {
         viewModel.loadDetails(animeId, initialTitle)
@@ -249,14 +252,14 @@ fun AnimeDetailScreen(
                                 if (isEp1Downloaded) {
                                     onPlayEpisode(1, displayTitle, romajiTitle, ep1Download?.filePath)
                                 } else if (!isEp1Downloading) {
-                                    EpisodeDownloadManager.startDownload(
+                                    NovaStreamDownloadService.startDownload(
                                         context = context,
                                         animeId = animeId,
                                         animeTitle = displayTitle,
                                         episodeNumber = 1,
                                         posterUrl = displayPoster
                                     )
-                                    android.widget.Toast.makeText(context, "Downloading Ep 1...", android.widget.Toast.LENGTH_SHORT).show()
+                                    android.widget.Toast.makeText(context, "Downloading Ep 1 in background...", android.widget.Toast.LENGTH_SHORT).show()
                                 }
                             },
                             interactionSource = downloadInteraction,
@@ -734,7 +737,7 @@ fun AnimeDetailScreen(
                             } else {
                                 IconButton(
                                     onClick = {
-                                        EpisodeDownloadManager.startDownload(
+                                        NovaStreamDownloadService.startDownload(
                                             context = context,
                                             animeId = animeId,
                                             animeTitle = displayTitle,
@@ -743,7 +746,7 @@ fun AnimeDetailScreen(
                                         )
                                         android.widget.Toast.makeText(
                                             context,
-                                            "Downloading Episode $epNum...",
+                                            "Downloading Episode $epNum in background...",
                                             android.widget.Toast.LENGTH_SHORT
                                         ).show()
                                     },
@@ -761,9 +764,72 @@ fun AnimeDetailScreen(
                     }
                 }
             }
+
+            if (recommendations.isNotEmpty()) {
+                    item {
+                        Spacer(modifier = Modifier.height(28.dp))
+                        Text(
+                            text = "More Like This",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = Color.White,
+                            modifier = Modifier.padding(horizontal = 16.dp)
+                        )
+                        Spacer(modifier = Modifier.height(14.dp))
+                        LazyRow(
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            contentPadding = PaddingValues(horizontal = 16.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            items(recommendations) { rec ->
+                                val recPoster = rec.entry.images?.jpg?.large_image_url
+                                    ?: rec.entry.images?.jpg?.image_url
+                                    ?: ""
+                                Column(
+                                    modifier = Modifier
+                                        .width(115.dp)
+                                        .bounceClick {
+                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            onOpenAnime?.invoke(
+                                                rec.entry.mal_id.toString(),
+                                                rec.entry.title,
+                                                recPoster
+                                            )
+                                        }
+                                ) {
+                                    Surface(
+                                        shape = RoundedCornerShape(12.dp),
+                                        border = androidx.compose.foundation.BorderStroke(1.dp, CinemaBorder),
+                                        color = CinemaElevated,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(160.dp)
+                                    ) {
+                                        AsyncImage(
+                                            model = recPoster,
+                                            contentDescription = rec.entry.title,
+                                            contentScale = ContentScale.Crop,
+                                            modifier = Modifier.fillMaxSize()
+                                        )
+                                    }
+                                    Spacer(modifier = Modifier.height(6.dp))
+                                    Text(
+                                        text = rec.entry.title,
+                                        color = Color.White,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        }
+                        Spacer(modifier = Modifier.height(36.dp))
+                    }
+                }
+            }
         }
     }
-}
 
 data class EpisodeRange(
     val label: String,
