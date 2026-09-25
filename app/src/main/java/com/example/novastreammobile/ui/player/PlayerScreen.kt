@@ -1,0 +1,2382 @@
+@file:OptIn(
+    androidx.media3.common.util.UnstableApi::class,
+    androidx.compose.material3.ExperimentalMaterial3Api::class
+)
+
+package com.example.novastreammobile.ui.player
+
+import android.annotation.SuppressLint
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
+import android.content.pm.ActivityInfo
+import android.net.Uri
+import android.view.ViewGroup
+import android.webkit.WebChromeClient
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import android.widget.FrameLayout
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.*
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import com.example.novastreammobile.ui.components.bounceClick
+import com.example.novastreammobile.ui.components.bounceScale
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
+import androidx.media3.common.C
+import androidx.media3.common.MediaItem
+import androidx.media3.common.MimeTypes
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
+import androidx.media3.common.TrackSelectionOverride
+import androidx.media3.common.Tracks
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.DefaultDataSource
+import androidx.media3.datasource.DefaultHttpDataSource
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.hls.HlsMediaSource
+import androidx.media3.ui.PlayerView
+import android.widget.Toast
+import com.example.novastreammobile.data.local.AppDatabase
+import com.example.novastreammobile.data.local.UserPreferences
+import com.example.novastreammobile.data.local.WatchHistoryEntity
+import com.example.novastreammobile.data.scraper.AnimeStreamResolver
+import com.example.novastreammobile.data.scraper.ResolvedStream
+import com.example.novastreammobile.data.scraper.SubtitleTrack
+import com.example.novastreammobile.theme.CinemaAccent
+import com.example.novastreammobile.theme.CinemaBorder
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.net.URLEncoder
+
+tailrec fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
+}
+
+private fun applyAudioTrackSelection(player: Player?, audioLang: String): Boolean {
+    if (player == null) return false
+    val isEnglish = audioLang.equals("en-US", ignoreCase = true) || audioLang.startsWith("en", ignoreCase = true)
+    val isJapanese = audioLang.equals("ja-JP", ignoreCase = true) || audioLang.startsWith("ja", ignoreCase = true) || audioLang.startsWith("jp", ignoreCase = true)
+    val preferredLang3 = if (isEnglish) "eng" else "jpn"
+
+    val tracks = player.currentTracks
+    for (group in tracks.groups) {
+        if (group.type == C.TRACK_TYPE_AUDIO) {
+            val mediaTrackGroup = group.mediaTrackGroup
+            for (i in 0 until group.length) {
+                val format = group.getTrackFormat(i)
+                val lang = format.language?.lowercase() ?: ""
+                val label = format.label?.lowercase() ?: ""
+
+                val matches = if (isEnglish) {
+                    lang == "eng" || lang == "en" || label.contains("english", ignoreCase = true) || label.contains("dub", ignoreCase = true)
+                } else if (isJapanese) {
+                    lang == "jpn" || lang == "ja" || label.contains("japanese", ignoreCase = true) || label.contains("sub", ignoreCase = true) || label.contains("original", ignoreCase = true)
+                } else {
+                    false
+                }
+
+                if (matches) {
+                    if (group.isTrackSelected(i)) {
+                        android.util.Log.d("PlayerScreen", "Target audio track $i (${format.label ?: format.language}) already active.")
+                        return true
+                    }
+                    android.util.Log.i("PlayerScreen", "Applying audio override for $audioLang to track $i: lang=${format.language}, label=${format.label}")
+                    player.trackSelectionParameters = player.trackSelectionParameters
+                        .buildUpon()
+                        .setOverrideForType(TrackSelectionOverride(mediaTrackGroup, i))
+                        .setPreferredAudioLanguage(preferredLang3)
+                        .build()
+                    return true
+                }
+            }
+        }
+    }
+
+    android.util.Log.d("PlayerScreen", "No matching audio track group found for $audioLang; applying preferredAudioLanguage: $preferredLang3")
+    player.trackSelectionParameters = player.trackSelectionParameters
+        .buildUpon()
+        .setPreferredAudioLanguage(preferredLang3)
+        .build()
+    return false
+}
+
+@OptIn(UnstableApi::class, ExperimentalMaterial3Api::class)
+@SuppressLint("SetJavaScriptEnabled")
+@Composable
+fun PlayerScreen(
+    animeId: String,
+    title: String,
+    episodeNumber: Int,
+    localFilePath: String? = null,
+    posterUrl: String? = null,
+    initialSeekMs: Long = 0L,
+    alternativeTitle: String? = null,
+    onBackClick: () -> Unit
+) {
+    val context = LocalContext.current
+    val haptic = LocalHapticFeedback.current
+    val coroutineScope = rememberCoroutineScope()
+    val activity = remember { context.findActivity() }
+
+    var isFullscreen by remember { mutableStateOf(false) }
+    var isControlsLocked by remember { mutableStateOf(false) }
+    var showControls by remember { mutableStateOf(true) }
+    var playerViewRef by remember { mutableStateOf<PlayerView?>(null) }
+
+    fun setFullscreenMode(fullscreen: Boolean) {
+        isFullscreen = fullscreen
+        android.util.Log.d("PlayerScreen", "setFullscreenMode: $fullscreen, activity: $activity")
+        activity?.let { act ->
+            val window = act.window
+            val insetsController = WindowCompat.getInsetsController(window, window.decorView)
+            if (fullscreen) {
+                act.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                insetsController.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                insetsController.hide(WindowInsetsCompat.Type.systemBars())
+            } else {
+                act.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+                insetsController.show(WindowInsetsCompat.Type.systemBars())
+            }
+        }
+    }
+
+    // Smart Back Button: Exit lock / fullscreen first if active, else exit player
+    BackHandler {
+        if (isControlsLocked) {
+            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+            isControlsLocked = false
+            showControls = true
+            playerViewRef?.showController()
+            Toast.makeText(context, "Controls Unlocked", Toast.LENGTH_SHORT).show()
+        } else if (isFullscreen) {
+            setFullscreenMode(false)
+        } else {
+            onBackClick()
+        }
+    }
+
+    // Restore orientation and system bars when leaving PlayerScreen
+    DisposableEffect(Unit) {
+        onDispose {
+            activity?.let { act ->
+                val window = act.window
+                val insetsController = WindowCompat.getInsetsController(window, window.decorView)
+                act.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+                insetsController.show(WindowInsetsCompat.Type.systemBars())
+            }
+        }
+    }
+
+    var currentEpisode by remember { mutableIntStateOf(episodeNumber) }
+    var currentInitialSeekMs by remember { mutableLongStateOf(initialSeekMs) }
+    var activeLocalFilePath by remember { mutableStateOf(localFilePath) }
+    var isOfflineMode by remember { mutableStateOf(localFilePath != null && java.io.File(localFilePath).exists()) }
+    var selectedAudioLang by remember { mutableStateOf(UserPreferences.getPreferredAudioLanguage(context)) }
+    var playbackPosMs by remember { mutableLongStateOf(initialSeekMs) }
+    val qualityPref = remember { UserPreferences.getDefaultQuality(context) }
+    val seekDuration = remember { UserPreferences.getSeekDuration(context) }
+    val autoSkipIntro = remember { UserPreferences.getAutoSkipIntro(context) }
+    var resolveTrigger by remember { mutableIntStateOf(0) }
+    var playerTracks by remember { mutableStateOf<Tracks?>(null) }
+    var isResolving by remember { mutableStateOf(true) }
+    var statusText by remember { mutableStateOf("Initializing video player...") }
+    var errorMessage by remember { mutableStateOf<String?>(null) }
+    var resolvedStream by remember { mutableStateOf<ResolvedStream?>(null) }
+    var exoPlayer by remember { mutableStateOf<ExoPlayer?>(null) }
+    var isPlaying by remember { mutableStateOf(true) }
+    var isBuffering by remember { mutableStateOf(true) }
+        var useWebFallback by remember { mutableStateOf(false) }
+
+    // Audio & Subtitle bottom sheet state
+    var showTrackSettingsSheet by remember { mutableStateOf(false) }
+    var selectedSubtitleTrackUrl by remember { mutableStateOf<String?>("default") }
+
+    val isInPipMode by com.example.novastreammobile.MainActivity.isInPipMode
+
+    LaunchedEffect(isPlaying) {
+        com.example.novastreammobile.MainActivity.canAutoEnterPip.value = isPlaying
+    }
+    DisposableEffect(Unit) {
+        onDispose {
+            com.example.novastreammobile.MainActivity.canAutoEnterPip.value = false
+        }
+    }
+    LaunchedEffect(isInPipMode) {
+        if (isInPipMode) {
+            showControls = false
+            playerViewRef?.hideController()
+            playerViewRef?.useController = false
+        } else {
+            playerViewRef?.useController = true
+        }
+    }
+
+    // Playback Speed & Screen Controls Lock
+    var playbackSpeed by remember { mutableFloatStateOf(1.0f) }
+    var showSpeedSheet by remember { mutableStateOf(false) }
+        var showUnlockPill by remember { mutableStateOf(false) }
+
+    // Episode Completion Auto-Advance States
+    var showAutoAdvanceOverlay by remember { mutableStateOf(false) }
+    var autoAdvanceCountdown by remember { mutableIntStateOf(5) }
+    var autoAdvanceCancelled by remember { mutableStateOf(false) }
+    
+    // Double-tap Seek Animation States
+    var showLeftSeekAnim by remember { mutableStateOf(false) }
+    var leftSeekAccumulated by remember { mutableIntStateOf(0) }
+    var showRightSeekAnim by remember { mutableStateOf(false) }
+    var rightSeekAccumulated by remember { mutableIntStateOf(0) }
+
+    LaunchedEffect(showLeftSeekAnim, leftSeekAccumulated) {
+        if (showLeftSeekAnim) {
+            delay(750)
+            showLeftSeekAnim = false
+            leftSeekAccumulated = 0
+        }
+    }
+
+    LaunchedEffect(showRightSeekAnim, rightSeekAccumulated) {
+        if (showRightSeekAnim) {
+            delay(750)
+            showRightSeekAnim = false
+            rightSeekAccumulated = 0
+        }
+    }
+
+    LaunchedEffect(showUnlockPill) {
+        if (showUnlockPill) {
+            delay(2500)
+            showUnlockPill = false
+        }
+    }
+
+    LaunchedEffect(showAutoAdvanceOverlay) {
+        if (showAutoAdvanceOverlay) {
+            autoAdvanceCountdown = 5
+            while (autoAdvanceCountdown > 0 && showAutoAdvanceOverlay) {
+                delay(1000L)
+                autoAdvanceCountdown--
+            }
+            if (showAutoAdvanceOverlay && !autoAdvanceCancelled) {
+                showAutoAdvanceOverlay = false
+                currentInitialSeekMs = 0L
+                currentEpisode += 1
+                Toast.makeText(context, "Playing Episode $currentEpisode", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    // Check offline database for this episode
+    LaunchedEffect(currentEpisode) {
+        if (currentEpisode != episodeNumber) {
+            currentInitialSeekMs = 0L
+        }
+        autoAdvanceCancelled = false
+        showAutoAdvanceOverlay = false
+        if (activeLocalFilePath != null && java.io.File(activeLocalFilePath!!).exists()) {
+            isOfflineMode = true
+            isResolving = false
+            return@LaunchedEffect
+        }
+        kotlinx.coroutines.withContext(Dispatchers.IO) {
+            val download = com.example.novastreammobile.di.ServiceLocator.downloadRepository.getDownloadForEpisode(animeId, currentEpisode)
+            if (download != null && download.status == "COMPLETED" && java.io.File(download.filePath).exists()) {
+                activeLocalFilePath = download.filePath
+                isOfflineMode = true
+                isResolving = false
+            } else {
+                isOfflineMode = false
+                activeLocalFilePath = null
+            }
+        }
+    }
+
+    // Coroutine to resolve stream when episode or resolveTrigger changes
+    LaunchedEffect(currentEpisode, resolveTrigger, useWebFallback, isOfflineMode) {
+        if (isOfflineMode) {
+            isResolving = false
+            return@LaunchedEffect
+        }
+        if (useWebFallback) {
+            isResolving = false
+            return@LaunchedEffect
+        }
+
+        isResolving = true
+        errorMessage = null
+        val langLabel = if (selectedAudioLang == "en-US") "English Dub" else "Japanese Sub"
+        statusText = "Searching streaming servers ($langLabel)..."
+
+        val result = AnimeStreamResolver.resolve(
+            title = title,
+            episodeNumber = currentEpisode,
+            audioLanguage = selectedAudioLang,
+            alternativeTitle = alternativeTitle,
+            onStatusUpdate = { update -> statusText = update }
+        )
+
+        result.fold(
+            onSuccess = { stream ->
+                resolvedStream = stream
+                isResolving = false
+                errorMessage = null
+            },
+            onFailure = { err ->
+                isResolving = false
+                errorMessage = err.message ?: "Failed to find working stream"
+            }
+        )
+    }
+
+    // Auto-hide controls timer
+    LaunchedEffect(showControls, isPlaying) {
+        if (showControls && isPlaying) {
+            delay(4000)
+            showControls = false
+        }
+    }
+
+    // Record watch history and sync anime library in Room DB
+    LaunchedEffect(currentEpisode) {
+        coroutineScope.launch(Dispatchers.IO) {
+            try {
+                val animeRepo = com.example.novastreammobile.di.ServiceLocator.animeRepository
+                val historyRepo = com.example.novastreammobile.di.ServiceLocator.watchHistoryRepository
+                val existingAnime = animeRepo.getAnime(animeId)
+                val existingHistory = historyRepo.getWatchHistory("$animeId-ep$currentEpisode")
+                val resolvedPoster = posterUrl ?: existingAnime?.poster
+                val initialProgress = if (initialSeekMs > 0L) (initialSeekMs / 1000f) else 1.0f
+                if (existingHistory == null) {
+                    historyRepo.updateProgress(
+                        WatchHistoryEntity(
+                            videoId = "$animeId-ep$currentEpisode",
+                            animeId = animeId,
+                            animeTitle = title,
+                            episodeNumber = currentEpisode,
+                            posterUrl = resolvedPoster,
+                            progressTime = initialProgress,
+                            duration = 1440f,
+                            isWatched = false,
+                            updatedAt = System.currentTimeMillis()
+                        )
+                    )
+                } else {
+                    historyRepo.updateProgress(
+                        existingHistory.copy(
+                            animeId = if (existingHistory.animeId.isNotBlank()) existingHistory.animeId else animeId,
+                            animeTitle = if (existingHistory.animeTitle.isNotBlank()) existingHistory.animeTitle else title,
+                            episodeNumber = if (existingHistory.episodeNumber > 0) existingHistory.episodeNumber else currentEpisode,
+                            posterUrl = existingHistory.posterUrl ?: resolvedPoster,
+                            updatedAt = System.currentTimeMillis()
+                        )
+                    )
+                }
+
+                // Sync with anime library if bookmarked or watching
+                if (existingAnime != null) {
+                    val newWatched = maxOf(existingAnime.watchedEpisodes, currentEpisode)
+                    val newStatus = if (existingAnime.totalEpisodes > 0 && newWatched >= existingAnime.totalEpisodes) "completed" else "watching"
+                    animeRepo.upsertAnime(
+                        existingAnime.copy(
+                            watchedEpisodes = newWatched,
+                            status = newStatus,
+                            updatedAt = System.currentTimeMillis()
+                        )
+                    )
+                }
+            } catch (_: Exception) {}
+        }
+    }
+
+    // Continuously sync playback position & duration to Room DB while playing
+    LaunchedEffect(exoPlayer, isPlaying) {
+        var counter = 0
+        while (isPlaying && exoPlayer != null) {
+            delay(1000)
+            val player = exoPlayer ?: break
+            playbackPosMs = player.currentPosition
+            counter++
+            if (counter >= 5) {
+                counter = 0
+                val posSec = (player.currentPosition / 1000f).coerceAtLeast(0f)
+                val durSec = if (player.duration > 0) player.duration / 1000f else 1440f
+                val isWatched = durSec > 0 && (posSec / durSec >= 0.80f)
+                withContext(Dispatchers.IO) {
+                    try {
+                        val historyRepo = com.example.novastreammobile.di.ServiceLocator.watchHistoryRepository
+                        val existing = historyRepo.getWatchHistory("$animeId-ep$currentEpisode")
+                        historyRepo.updateProgress(
+                            WatchHistoryEntity(
+                                videoId = "$animeId-ep$currentEpisode",
+                                animeId = animeId,
+                                animeTitle = title,
+                                episodeNumber = currentEpisode,
+                                posterUrl = posterUrl ?: existing?.posterUrl,
+                                progressTime = posSec,
+                                duration = durSec,
+                                isWatched = isWatched,
+                                updatedAt = System.currentTimeMillis()
+                            )
+                        )
+                    } catch (_: Exception) {}
+                }
+            }
+        }
+    }
+
+    // Setup ExoPlayer when stream is resolved or offline file is ready
+    DisposableEffect(resolvedStream, activeLocalFilePath, isOfflineMode) {
+        if (isOfflineMode && activeLocalFilePath != null) {
+            val file = java.io.File(activeLocalFilePath!!)
+            if (file.exists()) {
+                val mediaItem = MediaItem.fromUri(Uri.fromFile(file))
+                val seekStepMs = UserPreferences.getSeekDuration(context) * 1000L
+                val targetLangCode = if (selectedAudioLang == "en-US") "eng" else "jpn"
+                val player = ExoPlayer.Builder(context)
+                    .setSeekBackIncrementMs(seekStepMs)
+                    .setSeekForwardIncrementMs(seekStepMs)
+                    .build().apply {
+                    trackSelectionParameters = trackSelectionParameters
+                        .buildUpon()
+                        .setPreferredAudioLanguage(targetLangCode)
+                        .build()
+                    setMediaItem(mediaItem)
+                    if (currentInitialSeekMs > 0L) {
+                        seekTo(currentInitialSeekMs)
+                    }
+                    prepare()
+                    playWhenReady = true
+                    addListener(object : Player.Listener {
+                        override fun onPlaybackStateChanged(playbackState: Int) {
+                            isBuffering = playbackState == Player.STATE_BUFFERING
+                            if (playbackState == Player.STATE_ENDED) {
+                                val durSec = if (this@apply.duration > 0) this@apply.duration / 1000f else 1440f
+                                if (!autoAdvanceCancelled) {
+                                    showAutoAdvanceOverlay = true
+                                    autoAdvanceCountdown = 5
+                                }
+                                coroutineScope.launch(Dispatchers.IO) {
+                                    try {
+                                        val historyRepo = com.example.novastreammobile.di.ServiceLocator.watchHistoryRepository
+                                        val animeRepo = com.example.novastreammobile.di.ServiceLocator.animeRepository
+                                        val existing = historyRepo.getWatchHistory("$animeId-ep$currentEpisode")
+                                        historyRepo.updateProgress(
+                                            WatchHistoryEntity(
+                                                videoId = "$animeId-ep$currentEpisode",
+                                                animeId = animeId,
+                                                animeTitle = title,
+                                                episodeNumber = currentEpisode,
+                                                posterUrl = posterUrl ?: existing?.posterUrl,
+                                                progressTime = durSec,
+                                                duration = durSec,
+                                                isWatched = true,
+                                                updatedAt = System.currentTimeMillis()
+                                            )
+                                        )
+                                        val existingAnime = animeRepo.getAnime(animeId)
+                                        if (existingAnime != null) {
+                                            val newWatched = maxOf(existingAnime.watchedEpisodes, currentEpisode)
+                                            val newStatus = if (existingAnime.totalEpisodes in 1..newWatched) "completed" else "watching"
+                                            animeRepo.upsertAnime(
+                                                existingAnime.copy(
+                                                    watchedEpisodes = newWatched,
+                                                    status = newStatus,
+                                                    updatedAt = System.currentTimeMillis()
+                                                )
+                                            )
+                                        }
+                                    } catch (_: Exception) {}
+                                }
+                            }
+                        }
+
+                        override fun onTracksChanged(tracks: Tracks) {
+                            playerTracks = tracks
+                            applyAudioTrackSelection(this@apply, selectedAudioLang)
+                        }
+
+                        override fun onIsPlayingChanged(playing: Boolean) {
+                            isPlaying = playing
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        }
+
+                        override fun onPlayerError(error: PlaybackException) {
+                            android.util.Log.e("PlayerScreen", "Offline error, switching online: ${error.message}")
+                            isOfflineMode = false
+                            activeLocalFilePath = null
+                        }
+                    })
+                }
+                exoPlayer = player
+                onDispose {
+                    try {
+                        val posSec = (player.currentPosition / 1000f).coerceAtLeast(0f)
+                        val durSec = if (player.duration > 0) player.duration / 1000f else 1440f
+                        val isWatched = durSec > 0 && (posSec / durSec >= 0.80f)
+                        coroutineScope.launch(Dispatchers.IO) {
+                            try {
+                                val historyRepo = com.example.novastreammobile.di.ServiceLocator.watchHistoryRepository
+                                val animeRepo = com.example.novastreammobile.di.ServiceLocator.animeRepository
+                                val existing = historyRepo.getWatchHistory("$animeId-ep$currentEpisode")
+                                val finalWatched = isWatched || (existing?.isWatched == true)
+                                historyRepo.updateProgress(
+                                    WatchHistoryEntity(
+                                        videoId = "$animeId-ep$currentEpisode",
+                                        animeId = animeId,
+                                        animeTitle = title,
+                                        episodeNumber = currentEpisode,
+                                        posterUrl = posterUrl ?: existing?.posterUrl,
+                                        progressTime = posSec,
+                                        duration = durSec,
+                                        isWatched = finalWatched,
+                                        updatedAt = System.currentTimeMillis()
+                                    )
+                                )
+                                if (finalWatched) {
+                                    val existingAnime = animeRepo.getAnime(animeId)
+                                    if (existingAnime != null) {
+                                        val newWatched = maxOf(existingAnime.watchedEpisodes, currentEpisode)
+                                        val newStatus = if (existingAnime.totalEpisodes in 1..newWatched) "completed" else "watching"
+                                        animeRepo.upsertAnime(
+                                            existingAnime.copy(
+                                                watchedEpisodes = newWatched,
+                                                status = newStatus,
+                                                updatedAt = System.currentTimeMillis()
+                                            )
+                                        )
+                                    }
+                                }
+                            } catch (_: Exception) {}
+                        }
+                    } catch (_: Exception) {}
+                    player.release()
+                    exoPlayer = null
+                    playerTracks = null
+                }
+            } else {
+                isOfflineMode = false
+                activeLocalFilePath = null
+                onDispose {}
+            }
+        } else if (resolvedStream != null && resolvedStream!!.sources.isNotEmpty()) {
+            val stream = resolvedStream!!
+            val sourceUrl = stream.sources.first().url
+            val reqReferer = stream.referer.ifBlank { "https://krussdomi.com/" }
+            val reqOrigin = if (reqReferer.contains("kaa")) "https://kaa.lt" else "https://krussdomi.com"
+            val httpDataSourceFactory = DefaultHttpDataSource.Factory()
+                .setUserAgent(stream.userAgent.ifBlank { "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36" })
+                .setDefaultRequestProperties(
+                    mapOf(
+                        "Referer" to reqReferer,
+                        "Origin" to reqOrigin
+                    )
+                )
+                .setAllowCrossProtocolRedirects(true)
+                .setConnectTimeoutMs(20000)
+                .setReadTimeoutMs(20000)
+
+            val dataSourceFactory = DefaultDataSource.Factory(context, httpDataSourceFactory)
+
+            // Inject subtitle configurations into MediaItem
+            val subtitleConfigs = stream.subtitles.map { sub ->
+                MediaItem.SubtitleConfiguration.Builder(Uri.parse(sub.url))
+                    .setMimeType(MimeTypes.TEXT_VTT)
+                    .setLanguage(sub.lang)
+                    .setLabel(sub.lang)
+                    .setSelectionFlags(if (sub.lang.contains("English", ignoreCase = true)) C.SELECTION_FLAG_DEFAULT else 0)
+                    .build()
+            }
+
+            val mediaItem = MediaItem.Builder()
+                .setUri(sourceUrl)
+                .setMimeType(MimeTypes.APPLICATION_M3U8)
+                .setSubtitleConfigurations(subtitleConfigs)
+                .build()
+
+            val hlsMediaSource = HlsMediaSource.Factory(dataSourceFactory)
+                .setAllowChunklessPreparation(true)
+                .setAllowChunklessPreparation(false)
+                .createMediaSource(mediaItem)
+
+            val qualityPref = UserPreferences.getDefaultQuality(context)
+            val maxRes = when (qualityPref) {
+                UserPreferences.QUALITY_1080 -> 1920 to 1080
+                UserPreferences.QUALITY_720 -> 1280 to 720
+                UserPreferences.QUALITY_480 -> 854 to 480
+                else -> Int.MAX_VALUE to Int.MAX_VALUE
+            }
+            val seekStepMs = UserPreferences.getSeekDuration(context) * 1000L
+            val targetLangCode = if (selectedAudioLang == "en-US") "eng" else "jpn"
+            val player = ExoPlayer.Builder(context)
+                .setSeekBackIncrementMs(seekStepMs)
+                .setSeekForwardIncrementMs(seekStepMs)
+                .build().apply {
+                trackSelectionParameters = trackSelectionParameters
+                    .buildUpon()
+                    .setPreferredAudioLanguage(targetLangCode)
+                    .setMaxVideoSize(maxRes.first, maxRes.second)
+                    .build()
+                setMediaSource(hlsMediaSource)
+                if (currentInitialSeekMs > 0L) {
+                    seekTo(currentInitialSeekMs)
+                }
+                prepare()
+                playWhenReady = true
+                addListener(object : Player.Listener {
+                    override fun onPlaybackStateChanged(playbackState: Int) {
+                        isBuffering = playbackState == Player.STATE_BUFFERING
+                        if (playbackState == Player.STATE_ENDED) {
+                            val durSec = if (this@apply.duration > 0) this@apply.duration / 1000f else 1440f
+                            if (!autoAdvanceCancelled) {
+                                showAutoAdvanceOverlay = true
+                                autoAdvanceCountdown = 5
+                            }
+                            coroutineScope.launch(Dispatchers.IO) {
+                                try {
+                                    val historyRepo = com.example.novastreammobile.di.ServiceLocator.watchHistoryRepository
+                                    val animeRepo = com.example.novastreammobile.di.ServiceLocator.animeRepository
+                                    val existing = historyRepo.getWatchHistory("$animeId-ep$currentEpisode")
+                                    historyRepo.updateProgress(
+                                        WatchHistoryEntity(
+                                            videoId = "$animeId-ep$currentEpisode",
+                                            animeId = animeId,
+                                            animeTitle = title,
+                                            episodeNumber = currentEpisode,
+                                            posterUrl = posterUrl ?: existing?.posterUrl,
+                                            progressTime = durSec,
+                                            duration = durSec,
+                                            isWatched = true,
+                                            updatedAt = System.currentTimeMillis()
+                                        )
+                                    )
+                                    val existingAnime = animeRepo.getAnime(animeId)
+                                    if (existingAnime != null) {
+                                        val newWatched = maxOf(existingAnime.watchedEpisodes, currentEpisode)
+                                        val newStatus = if (existingAnime.totalEpisodes in 1..newWatched) "completed" else "watching"
+                                        animeRepo.upsertAnime(
+                                            existingAnime.copy(
+                                                watchedEpisodes = newWatched,
+                                                status = newStatus,
+                                                updatedAt = System.currentTimeMillis()
+                                            )
+                                        )
+                                    }
+                                } catch (_: Exception) {}
+                            }
+                        }
+                    }
+
+                    override fun onTracksChanged(tracks: Tracks) {
+                        playerTracks = tracks
+                        applyAudioTrackSelection(this@apply, selectedAudioLang)
+                    }
+
+                    override fun onIsPlayingChanged(playing: Boolean) {
+                        isPlaying = playing
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    }
+
+                    override fun onPlayerError(error: PlaybackException) {
+                        errorMessage = "Player error: ${error.message}"
+                    }
+                })
+            }
+            exoPlayer = player
+            onDispose {
+                try {
+                    val posSec = (player.currentPosition / 1000f).coerceAtLeast(0f)
+                    val durSec = if (player.duration > 0) player.duration / 1000f else 1440f
+                    val isWatched = durSec > 0 && (posSec / durSec >= 0.80f)
+                    coroutineScope.launch(Dispatchers.IO) {
+                        try {
+                            val historyRepo = com.example.novastreammobile.di.ServiceLocator.watchHistoryRepository
+                            val animeRepo = com.example.novastreammobile.di.ServiceLocator.animeRepository
+                            val existing = historyRepo.getWatchHistory("$animeId-ep$currentEpisode")
+                            val finalWatched = isWatched || (existing?.isWatched == true)
+                            historyRepo.updateProgress(
+                                WatchHistoryEntity(
+                                    videoId = "$animeId-ep$currentEpisode",
+                                    animeId = animeId,
+                                    animeTitle = title,
+                                    episodeNumber = currentEpisode,
+                                    posterUrl = posterUrl ?: existing?.posterUrl,
+                                    progressTime = posSec,
+                                    duration = durSec,
+                                    isWatched = finalWatched,
+                                    updatedAt = System.currentTimeMillis()
+                                )
+                            )
+                            if (finalWatched) {
+                                val existingAnime = animeRepo.getAnime(animeId)
+                                if (existingAnime != null) {
+                                    val newWatched = maxOf(existingAnime.watchedEpisodes, currentEpisode)
+                                    val newStatus = if (existingAnime.totalEpisodes in 1..newWatched) "completed" else "watching"
+                                    animeRepo.upsertAnime(
+                                        existingAnime.copy(
+                                            watchedEpisodes = newWatched,
+                                            status = newStatus,
+                                            updatedAt = System.currentTimeMillis()
+                                        )
+                                    )
+                                }
+                            }
+                        } catch (_: Exception) {}
+                    }
+                } catch (_: Exception) {}
+                player.release()
+                exoPlayer = null
+                playerTracks = null
+            }
+        } else {
+            onDispose {}
+        }
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color(0xFF020203))
+    ) {
+        when {
+            // State 1: Resolving Stream Loader
+            isResolving -> {
+                CinemaResolvingLoader(
+                    title = title,
+                    episodeNumber = currentEpisode,
+                    statusText = statusText,
+                    onBackClick = onBackClick
+                )
+            }
+
+            // State 2: Error State with Retry & Fallback
+            errorMessage != null -> {
+                CinemaErrorView(
+                    title = title,
+                    episode = currentEpisode,
+                    errorMessage = errorMessage ?: "Unknown error",
+                    onRetry = {
+                        errorMessage = null
+                        isResolving = true
+                        resolveTrigger++
+                    },
+                    onUseWebFallback = {
+                        useWebFallback = true
+                        errorMessage = null
+                    },
+                    onBackClick = onBackClick
+                )
+            }
+
+            // State 3: Web Fallback Mode
+            useWebFallback -> {
+                val embedUrl = "https://vidsrc.pm/embed/anime?mal=$animeId&ep=$currentEpisode"
+                AndroidView(
+                    factory = { ctx ->
+                        WebView(ctx).apply {
+                            layoutParams = ViewGroup.LayoutParams(
+                                ViewGroup.LayoutParams.MATCH_PARENT,
+                                ViewGroup.LayoutParams.MATCH_PARENT
+                            )
+                            settings.javaScriptEnabled = true
+                            settings.domStorageEnabled = true
+                            settings.mediaPlaybackRequiresUserGesture = false
+                            webChromeClient = WebChromeClient()
+                            webViewClient = WebViewClient()
+                            loadUrl(embedUrl)
+                        }
+                    },
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
+
+            // State 4: Native ExoPlayer Playback
+            exoPlayer != null -> {
+                Box(modifier = Modifier.fillMaxSize()) {
+                    AndroidView(
+                        factory = { ctx ->
+                            PlayerView(ctx).apply {
+                                player = exoPlayer
+                                layoutParams = FrameLayout.LayoutParams(
+                                    ViewGroup.LayoutParams.MATCH_PARENT,
+                                    ViewGroup.LayoutParams.MATCH_PARENT
+                                )
+                                useController = true
+                                setShowBuffering(PlayerView.SHOW_BUFFERING_NEVER)
+                                controllerShowTimeoutMs = 5000
+                                setControllerVisibilityListener(PlayerView.ControllerVisibilityListener { visibility ->
+                                    if (!isControlsLocked) {
+                                        showControls = (visibility == android.view.View.VISIBLE)
+                                    }
+                                })
+                                playerViewRef = this
+                            }
+                        },
+                        update = { view ->
+                            view.player = exoPlayer
+                            playerViewRef = view
+                        },
+                        modifier = Modifier.fillMaxSize()
+                    )
+
+                    // Lock Shield: Intercepts all touches when screen is locked
+                    if (isControlsLocked) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .pointerInput(Unit) {
+                                    detectTapGestures(
+                                        onTap = { showUnlockPill = true },
+                                        onDoubleTap = { showUnlockPill = true }
+                                    )
+                                }
+                        )
+                    } else if (!isInPipMode) {
+                        // Left Seek Area (Left 35%)
+                        Box(
+                            modifier = Modifier
+                                .fillMaxHeight(0.75f)
+                                .fillMaxWidth(0.35f)
+                                .align(Alignment.CenterStart)
+                                .pointerInput(exoPlayer, seekDuration) {
+                                    detectTapGestures(
+                                        onTap = {
+                                            if (showControls) {
+                                                playerViewRef?.hideController()
+                                                showControls = false
+                                            } else {
+                                                playerViewRef?.showController()
+                                                showControls = true
+                                            }
+                                        },
+                                        onDoubleTap = {
+                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            val stepSec = seekDuration
+                                            exoPlayer?.let { player ->
+                                                val current = player.currentPosition
+                                                val target = (current - stepSec * 1000L).coerceAtLeast(0L)
+                                                player.seekTo(target)
+                                                leftSeekAccumulated += stepSec
+                                                showLeftSeekAnim = true
+                                                showRightSeekAnim = false
+                                            }
+                                        }
+                                    )
+                                }
+                        )
+
+                        // Right Seek Area (Right 35%)
+                        Box(
+                            modifier = Modifier
+                                .fillMaxHeight(0.75f)
+                                .fillMaxWidth(0.35f)
+                                .align(Alignment.CenterEnd)
+                                .pointerInput(exoPlayer, seekDuration) {
+                                    detectTapGestures(
+                                        onTap = {
+                                            if (showControls) {
+                                                playerViewRef?.hideController()
+                                                showControls = false
+                                            } else {
+                                                playerViewRef?.showController()
+                                                showControls = true
+                                            }
+                                        },
+                                        onDoubleTap = {
+                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            val stepSec = seekDuration
+                                            exoPlayer?.let { player ->
+                                                val current = player.currentPosition
+                                                val duration = player.duration.coerceAtLeast(0L)
+                                                val target = if (duration > 0) (current + stepSec * 1000L).coerceAtMost(duration) else current + stepSec * 1000L
+                                                player.seekTo(target)
+                                                rightSeekAccumulated += stepSec
+                                                showRightSeekAnim = true
+                                                showLeftSeekAnim = false
+                                            }
+                                        }
+                                    )
+                                }
+                        )
+                    }
+
+                    // Left Seek Animated Ripple Indicator (Netflix / YouTube Style)
+                    AnimatedVisibility(
+                        visible = showLeftSeekAnim,
+                        enter = fadeIn() + scaleIn(),
+                        exit = fadeOut() + scaleOut(),
+                        modifier = Modifier.align(Alignment.CenterStart)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxHeight(0.55f)
+                                .fillMaxWidth(0.38f)
+                                .clip(RoundedCornerShape(topEnd = 120.dp, bottomEnd = 120.dp))
+                                .background(Color.White.copy(alpha = 0.16f)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                Icon(
+                                    imageVector = Icons.Filled.FastRewind,
+                                    contentDescription = "Rewind",
+                                    tint = Color.White,
+                                    modifier = Modifier.size(38.dp)
+                                )
+                                Spacer(modifier = Modifier.height(4.dp))
+                                Text(
+                                    text = "-${leftSeekAccumulated}s",
+                                    color = Color.White,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    fontSize = 15.sp
+                                )
+                            }
+                        }
+                    }
+
+                    // Right Seek Animated Ripple Indicator
+                    AnimatedVisibility(
+                        visible = showRightSeekAnim,
+                        enter = fadeIn() + scaleIn(),
+                        exit = fadeOut() + scaleOut(),
+                        modifier = Modifier.align(Alignment.CenterEnd)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxHeight(0.55f)
+                                .fillMaxWidth(0.38f)
+                                .clip(RoundedCornerShape(topStart = 120.dp, bottomStart = 120.dp))
+                                .background(Color.White.copy(alpha = 0.16f)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                Icon(
+                                    imageVector = Icons.Filled.FastForward,
+                                    contentDescription = "Fast Forward",
+                                    tint = Color.White,
+                                    modifier = Modifier.size(38.dp)
+                                )
+                                Spacer(modifier = Modifier.height(4.dp))
+                                Text(
+                                    text = "+${rightSeekAccumulated}s",
+                                    color = Color.White,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    fontSize = 15.sp
+                                )
+                            }
+                        }
+                    }
+
+                    // Buffering indicator
+                    if (isBuffering) {
+                        CircularProgressIndicator(
+                            color = CinemaAccent,
+                            strokeWidth = 3.dp,
+                            modifier = Modifier
+                                .size(54.dp)
+                                .align(Alignment.Center)
+                        )
+                    }
+                }
+            }
+        }
+
+        // Overlay: Top Bar (Accessible when controls visible)
+        AnimatedVisibility(
+            visible = showControls && !isControlsLocked && !isResolving && errorMessage == null && !isInPipMode,
+            enter = fadeIn(),
+            exit = fadeOut(),
+            modifier = Modifier.align(Alignment.TopCenter)
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(
+                        Brush.verticalGradient(
+                            listOf(
+                                Color.Black.copy(alpha = 0.85f),
+                                Color.Transparent
+                            )
+                        )
+                    )
+                    .then(if (!isFullscreen) Modifier.statusBarsPadding() else Modifier.padding(top = 16.dp))
+                    .padding(horizontal = 16.dp, vertical = 8.dp)
+            ) {
+                if (isFullscreen) {
+                    // Fullscreen Landscape: Spacious Single-Row Top Bar
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        // Left: Back & Title
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            IconButton(
+                                onClick = { setFullscreenMode(false) },
+                                modifier = Modifier
+                                    .size(40.dp)
+                                    .clip(CircleShape)
+                                    .background(Color(0x990E0F17))
+                                    .border(1.dp, CinemaBorder, CircleShape)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                    contentDescription = "Back",
+                                    tint = Color.White
+                                )
+                            }
+
+                            Spacer(modifier = Modifier.width(12.dp))
+
+                            Column {
+                                Text(
+                                    text = title,
+                                    color = Color.White,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 15.sp,
+                                    maxLines = 1,
+                                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                                )
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text(
+                                        text = "Episode $currentEpisode",
+                                        color = CinemaAccent,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(
+                                        text = "• " + if (selectedAudioLang == "en-US") "Dub" else "Sub",
+                                        color = Color.White.copy(alpha = 0.6f),
+                                        fontSize = 11.sp
+                                    )
+                                }
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.width(16.dp))
+
+                        // Right: Actions
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            // PiP Mode Button
+                            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+                                IconButton(
+                                    onClick = {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        val act = activity ?: (context as? android.app.Activity)
+                                        val params = android.app.PictureInPictureParams.Builder()
+                                            .setAspectRatio(android.util.Rational(16, 9))
+                                            .build()
+                                        act?.enterPictureInPictureMode(params)
+                                    },
+                                    modifier = Modifier
+                                        .size(42.dp)
+                                        .clip(CircleShape)
+                                        .background(Color(0xCC0E0F17))
+                                        .border(1.dp, CinemaBorder, CircleShape)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.PictureInPictureAlt,
+                                        contentDescription = "PiP Mode",
+                                        tint = Color.White,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
+                            }
+
+                            // Controls Lock Button
+                            IconButton(
+                                onClick = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    isControlsLocked = true
+                                    showControls = false
+                                    playerViewRef?.hideController()
+                                    Toast.makeText(context, "Controls Locked", Toast.LENGTH_SHORT).show()
+                                },
+                                modifier = Modifier
+                                    .size(42.dp)
+                                    .clip(CircleShape)
+                                    .background(Color(0xCC0E0F17))
+                                    .border(1.dp, CinemaBorder, CircleShape)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.LockOpen,
+                                    contentDescription = "Lock Controls",
+                                    tint = Color.White,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+
+                            // Playback Speed Selector Button
+                            Surface(
+                                onClick = { showSpeedSheet = true },
+                                shape = RoundedCornerShape(20.dp),
+                                color = Color(0xCC0E0F17),
+                                border = androidx.compose.foundation.BorderStroke(
+                                    1.dp,
+                                    if (playbackSpeed != 1.0f) CinemaAccent else CinemaBorder
+                                )
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.Speed,
+                                        contentDescription = "Speed",
+                                        tint = if (playbackSpeed != 1.0f) CinemaAccent else Color.White,
+                                        modifier = Modifier.size(15.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text(
+                                        text = if (playbackSpeed == 1.0f) "1x" else "${playbackSpeed}x",
+                                        fontSize = 11.sp,
+                                        color = if (playbackSpeed != 1.0f) CinemaAccent else Color.White,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                            }
+
+                            // Sub/Dub & CC Button
+                            IconButton(
+                                onClick = { showTrackSettingsSheet = true },
+                                modifier = Modifier
+                                    .size(42.dp)
+                                    .clip(CircleShape)
+                                    .background(Color(0xCC0E0F17))
+                                    .border(1.dp, CinemaBorder, CircleShape)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.ClosedCaption,
+                                    contentDescription = "Audio & Subtitles",
+                                    tint = if (selectedSubtitleTrackUrl != null) CinemaAccent else Color.White,
+                                    modifier = Modifier.size(22.dp)
+                                )
+                            }
+
+                            // Exit Fullscreen Button
+                            IconButton(
+                                onClick = { setFullscreenMode(false) },
+                                modifier = Modifier
+                                    .size(42.dp)
+                                    .clip(CircleShape)
+                                    .background(Color(0xCC0E0F17))
+                                    .border(1.dp, CinemaBorder, CircleShape)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.FullscreenExit,
+                                    contentDescription = "Exit Fullscreen",
+                                    tint = Color.White,
+                                    modifier = Modifier.size(24.dp)
+                                )
+                            }
+
+                            // Quality / Offline Badge
+                            Surface(
+                                shape = RoundedCornerShape(20.dp),
+                                color = Color(0xCC0E0F17),
+                                border = androidx.compose.foundation.BorderStroke(
+                                    1.dp,
+                                    if (isOfflineMode) Color(0xFF10B981).copy(alpha = 0.6f) else CinemaAccent.copy(alpha = 0.5f)
+                                )
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(7.dp)
+                                            .clip(CircleShape)
+                                            .background(if (isOfflineMode) Color(0xFF10B981) else Color(0xFF22C55E))
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(
+                                        text = if (isOfflineMode) "Offline" else if (useWebFallback) "Mirror" else if (qualityPref == UserPreferences.QUALITY_720) "720p" else if (qualityPref == UserPreferences.QUALITY_480) "480p" else "1080p",
+                                        fontSize = 11.sp,
+                                        color = Color.White,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    // Portrait Mode: Clean 2-Row Top Bar with full title space!
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        // Row 1: Back + Full Title + Fullscreen Toggle
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            IconButton(
+                                onClick = { onBackClick() },
+                                modifier = Modifier
+                                    .size(38.dp)
+                                    .clip(CircleShape)
+                                    .background(Color(0x990E0F17))
+                                    .border(1.dp, CinemaBorder, CircleShape)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                    contentDescription = "Back",
+                                    tint = Color.White
+                                )
+                            }
+
+                            Spacer(modifier = Modifier.width(10.dp))
+
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = title,
+                                    color = Color.White,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 14.sp,
+                                    maxLines = 1,
+                                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                                )
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text(
+                                        text = "Episode $currentEpisode",
+                                        color = CinemaAccent,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(
+                                        text = "• " + if (selectedAudioLang == "en-US") "Dub" else "Sub",
+                                        color = Color.White.copy(alpha = 0.6f),
+                                        fontSize = 11.sp
+                                    )
+                                }
+                            }
+
+                            Spacer(modifier = Modifier.width(8.dp))
+
+                            IconButton(
+                                onClick = { setFullscreenMode(true) },
+                                modifier = Modifier
+                                    .size(38.dp)
+                                    .clip(CircleShape)
+                                    .background(Color(0xCC0E0F17))
+                                    .border(1.dp, CinemaBorder, CircleShape)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Fullscreen,
+                                    contentDescription = "Enter Fullscreen",
+                                    tint = Color.White,
+                                    modifier = Modifier.size(22.dp)
+                                )
+                            }
+                        }
+
+                        // Row 2: Secondary Controls Pill Bar (Lock, Speed, CC, Quality)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            // PiP Mode Pill
+                            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+                                Surface(
+                                    onClick = {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        val act = activity ?: (context as? android.app.Activity)
+                                        val params = android.app.PictureInPictureParams.Builder()
+                                            .setAspectRatio(android.util.Rational(16, 9))
+                                            .build()
+                                        act?.enterPictureInPictureMode(params)
+                                    },
+                                    shape = RoundedCornerShape(14.dp),
+                                    color = Color(0xCC0E0F17),
+                                    border = androidx.compose.foundation.BorderStroke(1.dp, CinemaBorder)
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Filled.PictureInPictureAlt,
+                                            contentDescription = "PiP",
+                                            tint = Color.White,
+                                            modifier = Modifier.size(13.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(4.dp))
+                                        Text("PiP", fontSize = 11.sp, color = Color.White, fontWeight = FontWeight.Medium)
+                                    }
+                                }
+                            }
+
+                            // Lock Pill
+                            Surface(
+                                onClick = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    isControlsLocked = true
+                                    showControls = false
+                                    playerViewRef?.hideController()
+                                    Toast.makeText(context, "Controls Locked", Toast.LENGTH_SHORT).show()
+                                },
+                                shape = RoundedCornerShape(14.dp),
+                                color = Color(0xCC0E0F17),
+                                border = androidx.compose.foundation.BorderStroke(1.dp, CinemaBorder)
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.LockOpen,
+                                        contentDescription = "Lock",
+                                        tint = Color.White,
+                                        modifier = Modifier.size(13.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text("Lock", fontSize = 11.sp, color = Color.White, fontWeight = FontWeight.Medium)
+                                }
+                            }
+
+                            // Speed Selector Pill
+                            Surface(
+                                onClick = { showSpeedSheet = true },
+                                shape = RoundedCornerShape(14.dp),
+                                color = Color(0xCC0E0F17),
+                                border = androidx.compose.foundation.BorderStroke(
+                                    1.dp,
+                                    if (playbackSpeed != 1.0f) CinemaAccent else CinemaBorder
+                                )
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.Speed,
+                                        contentDescription = "Speed",
+                                        tint = if (playbackSpeed != 1.0f) CinemaAccent else Color.White,
+                                        modifier = Modifier.size(13.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text(
+                                        text = if (playbackSpeed == 1.0f) "1x" else "${playbackSpeed}x",
+                                        fontSize = 11.sp,
+                                        color = if (playbackSpeed != 1.0f) CinemaAccent else Color.White,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                            }
+
+                            // CC / Sub & Dub Pill
+                            Surface(
+                                onClick = { showTrackSettingsSheet = true },
+                                shape = RoundedCornerShape(14.dp),
+                                color = Color(0xCC0E0F17),
+                                border = androidx.compose.foundation.BorderStroke(
+                                    1.dp,
+                                    if (selectedSubtitleTrackUrl != null) CinemaAccent else CinemaBorder
+                                )
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.ClosedCaption,
+                                        contentDescription = "Audio & Subs",
+                                        tint = if (selectedSubtitleTrackUrl != null) CinemaAccent else Color.White,
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text("Audio/Subs", fontSize = 11.sp, color = Color.White, fontWeight = FontWeight.Medium)
+                                }
+                            }
+
+                            Spacer(modifier = Modifier.weight(1f))
+
+                            // Quality Badge Pill
+                            Surface(
+                                shape = RoundedCornerShape(14.dp),
+                                color = Color(0xCC0E0F17),
+                                border = androidx.compose.foundation.BorderStroke(
+                                    1.dp,
+                                    if (isOfflineMode) Color(0xFF10B981).copy(alpha = 0.6f) else CinemaAccent.copy(alpha = 0.5f)
+                                )
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(6.dp)
+                                            .clip(CircleShape)
+                                            .background(if (isOfflineMode) Color(0xFF10B981) else Color(0xFF22C55E))
+                                    )
+                                    Spacer(modifier = Modifier.width(5.dp))
+                                    Text(
+                                        text = if (isOfflineMode) "Offline" else if (useWebFallback) "Mirror" else if (qualityPref == UserPreferences.QUALITY_720) "720p" else if (qualityPref == UserPreferences.QUALITY_480) "480p" else "1080p",
+                                        fontSize = 11.sp,
+                                        color = Color.White,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Floating "Skip Intro (+85s)" pill button
+        AnimatedVisibility(
+            visible = autoSkipIntro && playbackPosMs in 2000L..100000L && exoPlayer != null,
+            enter = fadeIn(),
+            exit = fadeOut(),
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .padding(end = 20.dp, bottom = if (isFullscreen) 85.dp else 120.dp)
+        ) {
+            Button(
+                onClick = {
+                    exoPlayer?.let { player ->
+                        player.seekTo(player.currentPosition + 85_000L)
+                        Toast.makeText(context, "Skipped intro (+85s)", Toast.LENGTH_SHORT).show()
+                    }
+                },
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = Color(0xDD0E0F17)
+                ),
+                shape = RoundedCornerShape(20.dp),
+                border = androidx.compose.foundation.BorderStroke(1.dp, CinemaAccent),
+                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp)
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        imageVector = Icons.Filled.FastForward,
+                        contentDescription = "Skip Intro",
+                        tint = CinemaAccent,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = "Skip Intro",
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 12.sp,
+                        color = Color.White
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(
+                        text = "+85s",
+                        fontSize = 10.sp,
+                        color = CinemaAccent,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+            }
+        }
+
+        // Overlay: Bottom Episode Bar
+        AnimatedVisibility(
+            visible = showControls && !isControlsLocked && !isResolving && errorMessage == null,
+            enter = fadeIn(),
+            exit = fadeOut(),
+            modifier = Modifier.align(Alignment.BottomCenter)
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(
+                        Brush.verticalGradient(
+                            listOf(
+                                Color.Transparent,
+                                Color.Black.copy(alpha = 0.9f)
+                            )
+                        )
+                    )
+                    .then(if (!isFullscreen) Modifier.navigationBarsPadding() else Modifier.padding(bottom = 12.dp))
+                    .padding(bottom = 12.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(28.dp))
+                        .background(Color(0xEE0E0F17))
+                        .border(1.dp, CinemaBorder, RoundedCornerShape(28.dp))
+                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(20.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "◀ Prev Ep",
+                        color = if (currentEpisode > 1) Color.White else Color.White.copy(alpha = 0.3f),
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 12.sp,
+                        modifier = Modifier.bounceClick(enabled = currentEpisode > 1) {
+                            currentEpisode -= 1
+                        }
+                    )
+
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = CinemaAccent.copy(alpha = 0.2f),
+                        border = androidx.compose.foundation.BorderStroke(1.dp, CinemaAccent)
+                    ) {
+                        Text(
+                            text = "EP $currentEpisode",
+                            color = CinemaAccent,
+                            fontWeight = FontWeight.ExtraBold,
+                            fontSize = 13.sp,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
+                        )
+                    }
+
+                    Text(
+                        text = "Next Ep ▶",
+                        color = Color.White,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 12.sp,
+                        modifier = Modifier.bounceClick {
+                            currentEpisode += 1
+                        }
+                    )
+                }
+            }
+        }
+
+        // Floating Screen Lock / Unlock Pill
+        AnimatedVisibility(
+            visible = isControlsLocked && !isInPipMode,
+            enter = fadeIn() + scaleIn(),
+            exit = fadeOut() + scaleOut(),
+            modifier = Modifier
+                .align(Alignment.TopStart)
+                .statusBarsPadding()
+                .padding(16.dp)
+        ) {
+            Surface(
+                onClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    isControlsLocked = false
+                    showControls = true
+                    playerViewRef?.showController()
+                    Toast.makeText(context, "Controls Unlocked", Toast.LENGTH_SHORT).show()
+                },
+                shape = RoundedCornerShape(22.dp),
+                color = Color(0xEE0E0F17),
+                border = androidx.compose.foundation.BorderStroke(1.5.dp, CinemaAccent)
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Lock,
+                        contentDescription = "Unlock Controls",
+                        tint = CinemaAccent,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = "Locked",
+                        color = Color.White,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = "• Tap to Unlock",
+                        color = CinemaAccent,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+            }
+        }
+
+        // Episode Completion Auto-Advance Overlay
+        AnimatedVisibility(
+            visible = showAutoAdvanceOverlay && !isControlsLocked && !isInPipMode,
+            enter = fadeIn() + scaleIn(initialScale = 0.9f),
+            exit = fadeOut() + scaleOut(targetScale = 0.9f),
+            modifier = Modifier
+                .align(Alignment.Center)
+                .padding(24.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(24.dp))
+                    .background(Color(0xEE0E101A))
+                    .border(1.dp, CinemaBorder, RoundedCornerShape(24.dp))
+                    .padding(horizontal = 24.dp, vertical = 20.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.CheckCircle,
+                            contentDescription = null,
+                            tint = CinemaAccent,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Text(
+                            text = "Episode $currentEpisode Completed",
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 14.sp,
+                            color = Color.White
+                        )
+                    }
+
+                    Text(
+                        text = "Next episode starting in ${autoAdvanceCountdown}s",
+                        fontSize = 12.sp,
+                        color = Color.White.copy(alpha = 0.7f),
+                        textAlign = TextAlign.Center
+                    )
+
+                    LinearProgressIndicator(
+                        progress = { (autoAdvanceCountdown / 5f).coerceIn(0f, 1f) },
+                        modifier = Modifier
+                            .fillMaxWidth(0.85f)
+                            .height(4.dp)
+                            .clip(RoundedCornerShape(2.dp)),
+                        color = CinemaAccent,
+                        trackColor = Color.White.copy(alpha = 0.15f)
+                    )
+
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        val playNextInteraction = remember { MutableInteractionSource() }
+                        Button(
+                            onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                showAutoAdvanceOverlay = false
+                                currentInitialSeekMs = 0L
+                                currentEpisode += 1
+                                Toast.makeText(context, "Playing Episode $currentEpisode", Toast.LENGTH_SHORT).show()
+                            },
+                            interactionSource = playNextInteraction,
+                            modifier = Modifier.bounceScale(playNextInteraction),
+                            colors = ButtonDefaults.buttonColors(containerColor = CinemaAccent),
+                            shape = RoundedCornerShape(12.dp),
+                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(
+                                    imageVector = Icons.Filled.SkipNext,
+                                    contentDescription = null,
+                                    tint = Color.White,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = "Play Next Now",
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 12.sp,
+                                    color = Color.White
+                                )
+                            }
+                        }
+
+                        val replayInteraction = remember { MutableInteractionSource() }
+                        OutlinedButton(
+                            onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                showAutoAdvanceOverlay = false
+                                autoAdvanceCancelled = true
+                                exoPlayer?.seekTo(0L)
+                                exoPlayer?.play()
+                            },
+                            interactionSource = replayInteraction,
+                            modifier = Modifier.bounceScale(replayInteraction),
+                            shape = RoundedCornerShape(12.dp),
+                            border = androidx.compose.foundation.BorderStroke(1.dp, Color.White.copy(alpha = 0.25f)),
+                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp)
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(
+                                    imageVector = Icons.Filled.Replay,
+                                    contentDescription = null,
+                                    tint = Color.White,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text(
+                                    text = "Replay",
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontSize = 12.sp,
+                                    color = Color.White
+                                )
+                            }
+                        }
+
+                        TextButton(
+                            onClick = {
+                                showAutoAdvanceOverlay = false
+                                autoAdvanceCancelled = true
+                            },
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp)
+                        ) {
+                            Text(
+                                text = "Cancel",
+                                fontSize = 12.sp,
+                                color = Color.White.copy(alpha = 0.6f)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // Floating "Next Episode ▶" Quick Button (appears near end of episode)
+        val isNearEpisodeEnd = remember(playbackPosMs, exoPlayer?.duration) {
+            val dur = exoPlayer?.duration ?: 0L
+            dur > 30_000L && playbackPosMs > 0 && (dur - playbackPosMs) in 1L..90_000L
+        }
+
+        AnimatedVisibility(
+            visible = isNearEpisodeEnd && !isControlsLocked,
+            enter = fadeIn(),
+            exit = fadeOut(),
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .padding(end = 20.dp, bottom = if (isFullscreen) 85.dp else 120.dp)
+        ) {
+            val nearEndNextInteraction = remember { MutableInteractionSource() }
+            Button(
+                onClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    currentInitialSeekMs = 0L
+                    currentEpisode += 1
+                    Toast.makeText(context, "Playing Episode $currentEpisode", Toast.LENGTH_SHORT).show()
+                },
+                interactionSource = nearEndNextInteraction,
+                modifier = Modifier.bounceScale(nearEndNextInteraction),
+                colors = ButtonDefaults.buttonColors(containerColor = CinemaAccent),
+                shape = RoundedCornerShape(20.dp),
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = "Next Ep (${currentEpisode + 1})",
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 12.sp,
+                        color = Color.White
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Icon(
+                        imageVector = Icons.Filled.SkipNext,
+                        contentDescription = "Next Episode",
+                        tint = Color.White,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+            }
+        }
+
+        // Modal Bottom Sheet: Playback Speed Selector
+        if (showSpeedSheet) {
+            val speeds = listOf(0.5f, 0.75f, 1.0f, 1.25f, 1.5f, 2.0f)
+            ModalBottomSheet(
+                onDismissRequest = { showSpeedSheet = false },
+                containerColor = Color(0xFF0E0F17),
+                tonalElevation = 0.dp,
+                shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+                dragHandle = {
+                    Box(
+                        modifier = Modifier
+                            .padding(vertical = 12.dp)
+                            .size(width = 36.dp, height = 4.dp)
+                            .clip(CircleShape)
+                            .background(Color.White.copy(alpha = 0.2f))
+                    )
+                }
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 24.dp)
+                        .padding(bottom = 36.dp)
+                ) {
+                    Text(
+                        text = "Playback Speed",
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = Color.White
+                    )
+                    Spacer(modifier = Modifier.height(16.dp))
+                    speeds.forEach { spd ->
+                        val isSelected = playbackSpeed == spd
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .bounceClick {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    playbackSpeed = spd
+                                    exoPlayer?.setPlaybackSpeed(spd)
+                                    showSpeedSheet = false
+                                    Toast.makeText(context, "Playback speed: ${spd}x", Toast.LENGTH_SHORT).show()
+                                }
+                                .background(if (isSelected) CinemaAccent.copy(alpha = 0.15f) else Color.Transparent)
+                                .padding(horizontal = 16.dp, vertical = 14.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = if (spd == 1.0f) "1.0x (Normal)" else "${spd}x",
+                                color = if (isSelected) CinemaAccent else Color.White,
+                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                                fontSize = 15.sp
+                            )
+                            if (isSelected) {
+                                Icon(
+                                    imageVector = Icons.Filled.Check,
+                                    contentDescription = null,
+                                    tint = CinemaAccent,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Bottom Sheet: Audio & Subtitle Switcher
+        if (showTrackSettingsSheet) {
+            ModalBottomSheet(
+                onDismissRequest = { showTrackSettingsSheet = false },
+                containerColor = Color(0xFF0E0F17),
+                tonalElevation = 0.dp,
+                shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+                dragHandle = {
+                    Box(
+                        modifier = Modifier
+                            .padding(vertical = 12.dp)
+                            .size(width = 36.dp, height = 4.dp)
+                            .clip(CircleShape)
+                            .background(Color.White.copy(alpha = 0.2f))
+                    )
+                }
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 24.dp)
+                        .padding(bottom = 36.dp)
+                ) {
+                    Text(
+                        text = "Audio & Subtitles",
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = Color.White
+                    )
+
+                    Spacer(modifier = Modifier.height(20.dp))
+
+                    // Audio Mode Section
+                    Text(
+                        text = "AUDIO TRACK",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = CinemaAccent,
+                        letterSpacing = 1.sp
+                    )
+
+                    Spacer(modifier = Modifier.height(10.dp))
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        // Japanese Sub Chip
+                        val isSubSelected = selectedAudioLang == "ja-JP"
+                        Surface(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clickable {
+                                    if (selectedAudioLang != "ja-JP") {
+                                        selectedAudioLang = "ja-JP"
+                                        val switched = applyAudioTrackSelection(exoPlayer, "ja-JP")
+                                        if (switched) {
+                                            Toast.makeText(context, "Audio switched to Japanese Sub", Toast.LENGTH_SHORT).show()
+                                        } else if (!isOfflineMode) {
+                                            resolveTrigger++
+                                        }
+                                        showTrackSettingsSheet = false
+                                    }
+                                },
+                            shape = RoundedCornerShape(14.dp),
+                            color = if (isSubSelected) CinemaAccent.copy(alpha = 0.2f) else Color(0x661A1C28),
+                            border = androidx.compose.foundation.BorderStroke(
+                                1.dp,
+                                if (isSubSelected) CinemaAccent else CinemaBorder
+                            )
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(vertical = 12.dp, horizontal = 14.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text("🇯🇵", fontSize = 18.sp)
+                                Spacer(modifier = Modifier.width(10.dp))
+                                Column {
+                                    Text(
+                                        text = "Japanese",
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 13.sp,
+                                        color = Color.White
+                                    )
+                                    Text(
+                                        text = "Original Sub",
+                                        fontSize = 11.sp,
+                                        color = if (isSubSelected) CinemaAccent else Color.White.copy(alpha = 0.5f)
+                                    )
+                                }
+                            }
+                        }
+
+                        // English Dub Chip
+                        val isDubSelected = selectedAudioLang == "en-US"
+                        Surface(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clickable {
+                                    if (selectedAudioLang != "en-US") {
+                                        selectedAudioLang = "en-US"
+                                        val switched = applyAudioTrackSelection(exoPlayer, "en-US")
+                                        if (switched) {
+                                            Toast.makeText(context, "Audio switched to English Dub", Toast.LENGTH_SHORT).show()
+                                        } else {
+                                            if (isOfflineMode) {
+                                                Toast.makeText(context, "Offline file is Japanese only. Switching to online Dub...", Toast.LENGTH_SHORT).show()
+                                                isOfflineMode = false
+                                                activeLocalFilePath = null
+                                                resolveTrigger++
+                                            } else {
+                                                Toast.makeText(context, "Resolving English Dub stream...", Toast.LENGTH_SHORT).show()
+                                                resolveTrigger++
+                                            }
+                                        }
+                                        showTrackSettingsSheet = false
+                                    }
+                                },
+                            shape = RoundedCornerShape(14.dp),
+                            color = if (isDubSelected) CinemaAccent.copy(alpha = 0.2f) else Color(0x661A1C28),
+                            border = androidx.compose.foundation.BorderStroke(
+                                1.dp,
+                                if (isDubSelected) CinemaAccent else CinemaBorder
+                            )
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(vertical = 12.dp, horizontal = 14.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text("🇺🇸", fontSize = 18.sp)
+                                Spacer(modifier = Modifier.width(10.dp))
+                                Column {
+                                    Text(
+                                        text = "English",
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 13.sp,
+                                        color = Color.White
+                                    )
+                                    Text(
+                                        text = "English Dub",
+                                        fontSize = 11.sp,
+                                        color = if (isDubSelected) CinemaAccent else Color.White.copy(alpha = 0.5f)
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    // Other audio tracks if present in manifest (e.g. multi-dub HLS)
+                    val otherAudioTracks = remember(playerTracks) {
+                        val list = mutableListOf<Triple<androidx.media3.common.TrackGroup, Int, String>>()
+                        playerTracks?.groups?.forEach { group ->
+                            if (group.type == C.TRACK_TYPE_AUDIO) {
+                                for (i in 0 until group.length) {
+                                    val f = group.getTrackFormat(i)
+                                    val l = f.language?.lowercase() ?: ""
+                                    val name = f.label ?: f.language ?: "Audio $i"
+                                    val isJpn = l.startsWith("ja") || l.startsWith("jp") || name.contains("japanese", ignoreCase = true)
+                                    val isEng = l.startsWith("en") || name.contains("english", ignoreCase = true)
+                                    if (!isJpn && !isEng) {
+                                        list.add(Triple(group.mediaTrackGroup, i, name))
+                                    }
+                                }
+                            }
+                        }
+                        list
+                    }
+
+                    if (otherAudioTracks.isNotEmpty()) {
+                        Spacer(modifier = Modifier.height(14.dp))
+                        Text(
+                            text = "OTHER AUDIO TRACKS",
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = CinemaAccent,
+                            letterSpacing = 1.sp
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+                        otherAudioTracks.forEach { (mediaTrackGroup, idx, label) ->
+                            val isSelected = playerTracks?.groups
+                                ?.firstOrNull { it.mediaTrackGroup == mediaTrackGroup }
+                                ?.isTrackSelected(idx) == true
+                            TrackOptionRow(
+                                label = label,
+                                isSelected = isSelected,
+                                onClick = {
+                                    exoPlayer?.trackSelectionParameters = exoPlayer?.trackSelectionParameters
+                                        ?.buildUpon()
+                                        ?.setOverrideForType(TrackSelectionOverride(mediaTrackGroup, idx))
+                                        ?.build() ?: return@TrackOptionRow
+                                    Toast.makeText(context, "Audio switched to $label", Toast.LENGTH_SHORT).show()
+                                    showTrackSettingsSheet = false
+                                }
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(24.dp))
+
+                    // Subtitles Section
+                    val subtitleList = resolvedStream?.subtitles ?: emptyList()
+                    Text(
+                        text = "SUBTITLES (${if (subtitleList.isEmpty()) "NONE AVAILABLE" else "${subtitleList.size} TRACKS"})",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = CinemaAccent,
+                        letterSpacing = 1.sp
+                    )
+
+                    Spacer(modifier = Modifier.height(10.dp))
+
+                    // Subtitles Off option
+                    TrackOptionRow(
+                        label = "Off",
+                        isSelected = selectedSubtitleTrackUrl == null,
+                        onClick = {
+                            selectedSubtitleTrackUrl = null
+                            exoPlayer?.trackSelectionParameters = exoPlayer?.trackSelectionParameters
+                                ?.buildUpon()
+                                ?.setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
+                                ?.build() ?: return@TrackOptionRow
+                            showTrackSettingsSheet = false
+                        }
+                    )
+
+                    // Subtitle Tracks list
+                    LazyColumn(
+                        modifier = Modifier.fillMaxWidth().heightIn(max = 200.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        items(subtitleList) { track ->
+                            val isSelected = selectedSubtitleTrackUrl == track.url || 
+                                (selectedSubtitleTrackUrl == "default" && track.lang.contains("English", ignoreCase = true))
+                            TrackOptionRow(
+                                label = track.lang,
+                                isSelected = isSelected,
+                                onClick = {
+                                    selectedSubtitleTrackUrl = track.url
+                                    exoPlayer?.trackSelectionParameters = exoPlayer?.trackSelectionParameters
+                                        ?.buildUpon()
+                                        ?.setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
+                                        ?.setPreferredTextLanguage(track.lang)
+                                        ?.build() ?: return@TrackOptionRow
+                                    showTrackSettingsSheet = false
+                                }
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TrackOptionRow(
+    label: String,
+    isSelected: Boolean,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(10.dp))
+            .clickable(onClick = onClick)
+            .background(if (isSelected) CinemaAccent.copy(alpha = 0.15f) else Color.Transparent)
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Text(
+            text = label,
+            color = if (isSelected) Color.White else Color.White.copy(alpha = 0.7f),
+            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+            fontSize = 14.sp
+        )
+        if (isSelected) {
+            Icon(
+                imageVector = Icons.Filled.Check,
+                contentDescription = null,
+                tint = CinemaAccent,
+                modifier = Modifier.size(18.dp)
+            )
+        }
+    }
+}
+
+@Composable
+private fun CinemaResolvingLoader(
+    title: String,
+    episodeNumber: Int,
+    statusText: String,
+    onBackClick: () -> Unit
+) {
+    val infiniteTransition = rememberInfiniteTransition(label = "pulse")
+    val scale by infiniteTransition.animateFloat(
+        initialValue = 0.95f,
+        targetValue = 1.08f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(1200, easing = EaseInOutCubic),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "scale"
+    )
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color(0xFF020203))
+    ) {
+        IconButton(
+            onClick = onBackClick,
+            modifier = Modifier
+                .statusBarsPadding()
+                .padding(16.dp)
+                .size(42.dp)
+                .clip(CircleShape)
+                .background(Color(0x990E0F17))
+                .border(1.dp, CinemaBorder, CircleShape)
+                .align(Alignment.TopStart)
+        ) {
+            Icon(
+                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                contentDescription = "Back",
+                tint = Color.White
+            )
+        }
+
+        Column(
+            modifier = Modifier
+                .align(Alignment.Center)
+                .padding(horizontal = 32.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(90.dp)
+                    .scale(scale)
+                    .clip(CircleShape)
+                    .background(
+                        Brush.radialGradient(
+                            listOf(
+                                CinemaAccent.copy(alpha = 0.35f),
+                                Color.Transparent
+                            )
+                        )
+                    )
+                    .border(2.dp, CinemaAccent.copy(alpha = 0.8f), CircleShape),
+                contentAlignment = Alignment.Center
+            ) {
+                CircularProgressIndicator(
+                    color = CinemaAccent,
+                    strokeWidth = 3.dp,
+                    modifier = Modifier.size(50.dp)
+                )
+            }
+
+            Spacer(modifier = Modifier.height(28.dp))
+
+            Text(
+                text = title,
+                color = Color.White,
+                fontWeight = FontWeight.Bold,
+                fontSize = 17.sp,
+                textAlign = TextAlign.Center,
+                maxLines = 2
+            )
+
+            Spacer(modifier = Modifier.height(6.dp))
+
+            Text(
+                text = "Connecting Episode $episodeNumber",
+                color = CinemaAccent,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.SemiBold
+            )
+
+            Spacer(modifier = Modifier.height(14.dp))
+
+            Text(
+                text = statusText,
+                color = Color.White.copy(alpha = 0.6f),
+                fontSize = 12.sp,
+                textAlign = TextAlign.Center
+            )
+        }
+    }
+}
+
+@Composable
+private fun CinemaErrorView(
+    title: String,
+    episode: Int,
+    errorMessage: String,
+    onRetry: () -> Unit,
+    onUseWebFallback: () -> Unit,
+    onBackClick: () -> Unit
+) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color(0xFF020203))
+    ) {
+        IconButton(
+            onClick = onBackClick,
+            modifier = Modifier
+                .statusBarsPadding()
+                .padding(16.dp)
+                .size(42.dp)
+                .clip(CircleShape)
+                .background(Color(0x990E0F17))
+                .border(1.dp, CinemaBorder, CircleShape)
+                .align(Alignment.TopStart)
+        ) {
+            Icon(
+                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                contentDescription = "Back",
+                tint = Color.White
+            )
+        }
+
+        Column(
+            modifier = Modifier
+                .align(Alignment.Center)
+                .padding(32.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Surface(
+                shape = CircleShape,
+                color = Color(0x33EF4444),
+                border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFEF4444)),
+                modifier = Modifier.size(64.dp)
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = Icons.Filled.Refresh,
+                        contentDescription = null,
+                        tint = Color(0xFFEF4444),
+                        modifier = Modifier.size(28.dp)
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(20.dp))
+
+            Text(
+                text = "Stream Connection Issue",
+                color = Color.White,
+                fontWeight = FontWeight.Bold,
+                fontSize = 18.sp
+            )
+
+            Spacer(modifier = Modifier.height(8.dp))
+
+            Text(
+                text = errorMessage,
+                color = Color.White.copy(alpha = 0.6f),
+                fontSize = 13.sp,
+                textAlign = TextAlign.Center
+            )
+
+            Spacer(modifier = Modifier.height(24.dp))
+
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Button(
+                    onClick = onRetry,
+                    colors = ButtonDefaults.buttonColors(containerColor = CinemaAccent),
+                    shape = RoundedCornerShape(20.dp)
+                ) {
+                    Text("Retry Stream", fontWeight = FontWeight.Bold)
+                }
+
+                OutlinedButton(
+                    onClick = onUseWebFallback,
+                    shape = RoundedCornerShape(20.dp),
+                    border = androidx.compose.foundation.BorderStroke(1.dp, CinemaBorder)
+                ) {
+                    Text("Try Web Mirror", color = Color.White)
+                }
+            }
+        }
+    }
+}

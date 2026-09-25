@@ -1,0 +1,136 @@
+package com.example.novastreammobile.data.notification
+
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.graphics.drawable.BitmapDrawable
+import android.net.Uri
+import android.os.Build
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.ContextCompat
+import coil.ImageLoader
+import coil.request.ImageRequest
+import coil.request.SuccessResult
+import com.example.novastreammobile.MainActivity
+import com.example.novastreammobile.R
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+object NovaStreamNotificationHelper {
+    const val CHANNEL_EPISODES = "episode_updates"
+    const val CHANNEL_DOWNLOADS = "downloads"
+
+    private const val CHANNEL_EPISODES_NAME = "New Episodes"
+    private const val CHANNEL_DOWNLOADS_NAME = "Downloads"
+
+    fun createNotificationChannels(context: Context) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val notificationManager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+
+            val episodeChannel = NotificationChannel(
+                CHANNEL_EPISODES,
+                CHANNEL_EPISODES_NAME,
+                NotificationManager.IMPORTANCE_HIGH
+            ).apply {
+                description = "Notifications when new anime episodes air"
+                enableLights(true)
+                enableVibration(true)
+            }
+
+            val downloadChannel = NotificationChannel(
+                CHANNEL_DOWNLOADS,
+                CHANNEL_DOWNLOADS_NAME,
+                NotificationManager.IMPORTANCE_LOW
+            ).apply {
+                description = "Progress notifications for offline episode downloads"
+            }
+
+            notificationManager.createNotificationChannels(listOf(episodeChannel, downloadChannel))
+        }
+    }
+
+    suspend fun showNewEpisodeNotification(
+        context: Context,
+        animeId: String,
+        animeTitle: String,
+        episodeNumber: Int,
+        posterUrl: String? = null
+    ) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            val permission = ContextCompat.checkSelfPermission(
+                context,
+                android.Manifest.permission.POST_NOTIFICATIONS
+            )
+            if (permission != PackageManager.PERMISSION_GRANTED) {
+                return
+            }
+        }
+
+        createNotificationChannels(context)
+
+        // Deep link intent to open anime details
+        val intent = Intent(context, MainActivity::class.java).apply {
+            action = Intent.ACTION_VIEW
+            data = Uri.parse("novastream://anime/$animeId")
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            putExtra("animeId", animeId)
+            putExtra("animeTitle", animeTitle)
+            putExtra("posterUrl", posterUrl)
+        }
+
+        val pendingIntent = PendingIntent.getActivity(
+            context,
+            animeId.hashCode(),
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        // Attempt to load poster bitmap for large icon
+        val largeIcon: Bitmap? = if (!posterUrl.isNullOrBlank()) {
+            withContext(Dispatchers.IO) {
+                try {
+                    val loader = ImageLoader(context)
+                    val req = ImageRequest.Builder(context)
+                        .data(posterUrl)
+                        .allowHardware(false)
+                        .build()
+                    val result = loader.execute(req)
+                    if (result is SuccessResult) {
+                        (result.drawable as? BitmapDrawable)?.bitmap
+                    } else null
+                } catch (_: Exception) {
+                    null
+                }
+            }
+        } else null
+
+        val notificationId = (animeId.hashCode() + episodeNumber).coerceAtLeast(1)
+
+        val builder = NotificationCompat.Builder(context, CHANNEL_EPISODES)
+            .setSmallIcon(R.drawable.ic_novastream_logo)
+            .setContentTitle("New Episode Available!")
+            .setContentText("$animeTitle • Episode $episodeNumber is now streaming")
+            .setStyle(
+                NotificationCompat.BigTextStyle()
+                    .bigText("Episode $episodeNumber of $animeTitle has just aired! Tap to stream now in HD.")
+            )
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setAutoCancel(true)
+            .setContentIntent(pendingIntent)
+
+        if (largeIcon != null) {
+            builder.setLargeIcon(largeIcon)
+        }
+
+        try {
+            NotificationManagerCompat.from(context).notify(notificationId, builder.build())
+        } catch (_: SecurityException) {
+            // Permission revoked
+        }
+    }
+}
