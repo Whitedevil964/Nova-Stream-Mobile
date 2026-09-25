@@ -15,3 +15,13 @@
 # Coil Image Loader
 -keep class coil.** { *; }
 
+# Serialization, Gson & Network
+-keepattributes *Annotation*,Signature,InnerClasses,EnclosingMethod
+-keepclassmembers class * {
+    @com.google.gson.annotations.SerializedName <fields>;
+}
+-keepclassmembers enum * { *; }
+-dontwarn okhttp3.**
+-dontwarn okio.**
+-dontwarn retrofit2.**
+
