@@ -3,6 +3,12 @@ package com.example.novastreammobile.ui.discover
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -175,6 +181,8 @@ fun DiscoverScreen(
         buildContinueWatchingList(historyList, animeList)
     }
 
+    val focusManager = LocalFocusManager.current
+
     val isSearchOrFilterActive = searchQuery.trim().isNotEmpty() || selectedGenre != "All" || selectedStatus != "All"
 
     Column(
@@ -233,6 +241,13 @@ fun DiscoverScreen(
                     .clip(RoundedCornerShape(16.dp))
                     .background(Color(0xDD12131D))
                     .border(1.dp, if (searchQuery.isNotEmpty()) CinemaAccent.copy(alpha = 0.6f) else CinemaBorder, RoundedCornerShape(16.dp)),
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                keyboardActions = KeyboardActions(
+                    onSearch = {
+                        viewModel.commitSearchQuery(searchQuery)
+                        focusManager.clearFocus()
+                    }
+                ),
                 placeholder = {
                     Text(
                         text = "Search anime by name...",
@@ -387,71 +402,106 @@ fun DiscoverScreen(
         }
 
         // 3. Recent Searches Row (shown when on default discover and searches exist)
-        if (!isSearchOrFilterActive && recentSearches.isNotEmpty()) {
-            Column(modifier = Modifier.padding(top = 4.dp)) {
+        AnimatedVisibility(
+            visible = !isSearchOrFilterActive && recentSearches.isNotEmpty(),
+            enter = fadeIn() + expandVertically(),
+            exit = fadeOut() + shrinkVertically()
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 8.dp, bottom = 4.dp)
+            ) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 2.dp),
+                        .padding(horizontal = 16.dp, vertical = 3.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            imageVector = Icons.Filled.History,
-                            contentDescription = null,
-                            tint = Color.White.copy(alpha = 0.45f),
-                            modifier = Modifier.size(13.dp)
-                        )
-                        Spacer(modifier = Modifier.width(4.dp))
+                        Box(
+                            modifier = Modifier
+                                .size(20.dp)
+                                .clip(CircleShape)
+                                .background(CinemaAccent.copy(alpha = 0.15f)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.History,
+                                contentDescription = null,
+                                tint = CinemaAccent,
+                                modifier = Modifier.size(12.dp)
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(6.dp))
                         Text(
-                            text = "Recent Searches",
+                            text = "RECENT SEARCHES",
                             fontSize = 11.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = Color.White.copy(alpha = 0.55f)
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 0.6.sp,
+                            color = Color.White.copy(alpha = 0.6f)
                         )
                     }
                     Text(
-                        text = "Clear",
+                        text = "Clear All",
                         fontSize = 11.sp,
-                        fontWeight = FontWeight.Medium,
+                        fontWeight = FontWeight.SemiBold,
                         color = CinemaAccent,
                         modifier = Modifier
+                            .clip(RoundedCornerShape(6.dp))
                             .clickable { viewModel.clearRecentSearches() }
-                            .padding(horizontal = 4.dp, vertical = 2.dp)
+                            .padding(horizontal = 6.dp, vertical = 2.dp)
                     )
                 }
+
+                Spacer(modifier = Modifier.height(4.dp))
+
                 LazyRow(
                     contentPadding = PaddingValues(horizontal = 16.dp),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    modifier = Modifier.padding(bottom = 4.dp)
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.padding(bottom = 2.dp)
                 ) {
-                    items(recentSearches) { term ->
+                    items(recentSearches, key = { it }) { term ->
                         Surface(
-                            shape = RoundedCornerShape(10.dp),
-                            color = Color(0xFF161824),
-                            border = BorderStroke(0.8.dp, CinemaBorder),
-                            modifier = Modifier.clickable { viewModel.selectRecentSearch(term) }
+                            shape = RoundedCornerShape(20.dp),
+                            color = Color(0xFF161826),
+                            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.08f)),
+                            modifier = Modifier.bounceClick { viewModel.selectRecentSearch(term) }
                         ) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier.padding(start = 8.dp, end = 5.dp, top = 3.dp, bottom = 3.dp)
+                                modifier = Modifier.padding(start = 10.dp, end = 6.dp, top = 5.dp, bottom = 5.dp)
                             ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Search,
+                                    contentDescription = null,
+                                    tint = CinemaAccent.copy(alpha = 0.75f),
+                                    modifier = Modifier.size(12.dp)
+                                )
+                                Spacer(modifier = Modifier.width(5.dp))
                                 Text(
                                     text = term,
-                                    fontSize = 11.sp,
-                                    color = Color.White.copy(alpha = 0.85f),
+                                    fontSize = 12.sp,
+                                    color = Color.White.copy(alpha = 0.9f),
                                     fontWeight = FontWeight.Medium
                                 )
-                                Spacer(modifier = Modifier.width(4.dp))
-                                Icon(
-                                    imageVector = Icons.Filled.Close,
-                                    contentDescription = "Remove",
-                                    tint = Color.White.copy(alpha = 0.4f),
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Box(
                                     modifier = Modifier
-                                        .size(12.dp)
-                                        .clickable { viewModel.removeRecentSearch(term) }
-                                )
+                                        .size(18.dp)
+                                        .clip(CircleShape)
+                                        .background(Color.White.copy(alpha = 0.08f))
+                                        .clickable { viewModel.removeRecentSearch(term) },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.Close,
+                                        contentDescription = "Remove",
+                                        tint = Color.White.copy(alpha = 0.5f),
+                                        modifier = Modifier.size(10.dp)
+                                    )
+                                }
                             }
                         }
                     }
@@ -496,7 +546,12 @@ fun DiscoverScreen(
                                     val safeTitle = item.title.trim().takeIf { it.isNotBlank() && !it.equals("null", ignoreCase = true) } ?: "Unknown Anime"
                                     AnimeGridItem(
                                         item = item.copy(title = safeTitle),
-                                        onClick = { onAnimeClick(item.id, safeTitle, item.image) }
+                                        onClick = {
+                                            if (searchQuery.isNotBlank()) {
+                                                viewModel.commitSearchQuery(searchQuery)
+                                            }
+                                            onAnimeClick(item.id, safeTitle, item.image)
+                                        }
                                     )
                                 }
                             }

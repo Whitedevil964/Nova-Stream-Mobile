@@ -129,6 +129,14 @@ class DiscoverViewModel(application: Application) : AndroidViewModel(application
         _recentSearches.value = emptyList()
     }
 
+    fun commitSearchQuery(query: String) {
+        val trimmed = query.trim()
+        if (trimmed.length >= 2) {
+            UserPreferences.addRecentSearch(context, trimmed)
+            _recentSearches.value = UserPreferences.getRecentSearches(context)
+        }
+    }
+
     fun setGenre(genre: String) {
         if (_selectedGenre.value == genre) return
         _selectedGenre.value = genre
@@ -253,8 +261,8 @@ class DiscoverViewModel(application: Application) : AndroidViewModel(application
             val finalSorted = applySort(results, sort)
             _searchResults.value = finalSorted
 
-            // Save successful query to recent searches
-            if (query.length >= 2 && finalSorted.isNotEmpty()) {
+            // Save successful query to recent searches (minimum 3 chars and cleaned by prefix filter)
+            if (query.length >= 3 && finalSorted.isNotEmpty()) {
                 UserPreferences.addRecentSearch(context, query)
                 _recentSearches.value = UserPreferences.getRecentSearches(context)
             }

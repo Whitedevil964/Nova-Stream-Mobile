@@ -183,14 +183,23 @@ object UserPreferences {
     fun getRecentSearches(context: Context): List<String> {
         val raw = getPrefs(context).getString(KEY_RECENT_SEARCHES, "") ?: ""
         if (raw.isBlank()) return emptyList()
-        return raw.split(";;;").filter { it.isNotBlank() }
+        val list = raw.split(";;;").filter { it.isNotBlank() }
+        // Clean out partial typing fragments (e.g. if 'Naruto' exists, drop 'na' and 'nar')
+        return list.filter { item ->
+            list.none { longer -> longer.length > item.length && longer.startsWith(item, ignoreCase = true) }
+        }
     }
 
     fun addRecentSearch(context: Context, query: String) {
         val trimmed = query.trim()
         if (trimmed.length < 2) return
         val current = getRecentSearches(context).toMutableList()
-        current.remove(trimmed)
+        // Remove exact matches (case-insensitive) and any partial prefixes
+        current.removeAll { existing ->
+            existing.equals(trimmed, ignoreCase = true) ||
+            (trimmed.length > existing.length && trimmed.startsWith(existing, ignoreCase = true)) ||
+            (existing.length > trimmed.length && existing.startsWith(trimmed, ignoreCase = true))
+        }
         current.add(0, trimmed)
         val trimmedList = current.take(8)
         getPrefs(context).edit().putString(KEY_RECENT_SEARCHES, trimmedList.joinToString(";;;")).apply()
