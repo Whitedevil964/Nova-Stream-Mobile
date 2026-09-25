@@ -45,6 +45,7 @@ import com.example.novastreammobile.data.local.UserPreferences
 import com.example.novastreammobile.theme.CinemaAccent
 import com.example.novastreammobile.theme.CinemaBorder
 import com.example.novastreammobile.theme.CinemaElevated
+import com.example.novastreammobile.ui.components.SubtitlePreviewBox
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -82,6 +83,11 @@ fun SettingsScreen() {
         mutableStateOf(UserPreferences.getDownloadLocationType(context))
     }
     var showLocationSheet by remember { mutableStateOf(false) }
+
+    var subtitleFontSize by remember { mutableFloatStateOf(UserPreferences.getSubtitleFontSize(context)) }
+    var subtitleTextColor by remember { mutableStateOf(UserPreferences.getSubtitleTextColor(context)) }
+    var subtitleBgStyle by remember { mutableStateOf(UserPreferences.getSubtitleBgStyle(context)) }
+    var subtitleEdgeStyle by remember { mutableStateOf(UserPreferences.getSubtitleEdgeStyle(context)) }
 
     val currentDownloadDir = remember(downloadLocationType) {
         UserPreferences.getDownloadDirectory(context)
@@ -549,6 +555,244 @@ fun SettingsScreen() {
                         UserPreferences.setHardwareAcceleration(context, it)
                     }
                 )
+            }
+        }
+
+        // Section: Subtitle Customization
+        item {
+            Text(
+                text = "SUBTITLE APPEARANCE & STYLING",
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Bold,
+                color = CinemaAccent,
+                modifier = Modifier.padding(top = 16.dp)
+            )
+        }
+
+        item {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(CinemaElevated)
+                    .border(1.dp, CinemaBorder, RoundedCornerShape(16.dp))
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                Text(
+                    text = "Live Subtitle Preview",
+                    fontWeight = FontWeight.Bold,
+                    color = Color.White,
+                    fontSize = 14.sp
+                )
+
+                SubtitlePreviewBox(
+                    fontSizeSp = subtitleFontSize,
+                    textColorKey = subtitleTextColor,
+                    bgStyleKey = subtitleBgStyle,
+                    edgeStyleKey = subtitleEdgeStyle
+                )
+
+                // Font Size
+                Column {
+                    Text(
+                        text = "Font Size",
+                        fontWeight = FontWeight.SemiBold,
+                        color = Color.White.copy(alpha = 0.8f),
+                        fontSize = 13.sp
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        listOf(
+                            "Small" to UserPreferences.SUBTITLE_SIZE_SMALL,
+                            "Medium" to UserPreferences.SUBTITLE_SIZE_MEDIUM,
+                            "Large" to UserPreferences.SUBTITLE_SIZE_LARGE,
+                            "X-Large" to UserPreferences.SUBTITLE_SIZE_XLARGE
+                        ).forEach { (label, sz) ->
+                            val isSelected = subtitleFontSize == sz
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(if (isSelected) CinemaAccent.copy(alpha = 0.25f) else Color(0x33141522))
+                                    .border(
+                                        width = if (isSelected) 1.5.dp else 1.dp,
+                                        color = if (isSelected) CinemaAccent else CinemaBorder,
+                                        shape = RoundedCornerShape(10.dp)
+                                    )
+                                    .clickable {
+                                        subtitleFontSize = sz
+                                        UserPreferences.setSubtitleFontSize(context, sz)
+                                    }
+                                    .padding(vertical = 8.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = label,
+                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                    color = if (isSelected) CinemaAccent else Color.White.copy(alpha = 0.6f),
+                                    fontSize = 11.5.sp
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // Text Color
+                Column {
+                    Text(
+                        text = "Text Color",
+                        fontWeight = FontWeight.SemiBold,
+                        color = Color.White.copy(alpha = 0.8f),
+                        fontSize = 13.sp
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        listOf(
+                            Triple("White", UserPreferences.SUBTITLE_COLOR_WHITE, Color.White),
+                            Triple("Gold", UserPreferences.SUBTITLE_COLOR_YELLOW, Color(0xFFFFE600)),
+                            Triple("Cyan", UserPreferences.SUBTITLE_COLOR_CYAN, Color(0xFF00E5FF)),
+                            Triple("Emerald", UserPreferences.SUBTITLE_COLOR_GREEN, Color(0xFF10B981))
+                        ).forEach { (label, key, swatch) ->
+                            val isSelected = subtitleTextColor == key
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(if (isSelected) CinemaAccent.copy(alpha = 0.25f) else Color(0x33141522))
+                                    .border(
+                                        width = if (isSelected) 1.5.dp else 1.dp,
+                                        color = if (isSelected) CinemaAccent else CinemaBorder,
+                                        shape = RoundedCornerShape(10.dp)
+                                    )
+                                    .clickable {
+                                        subtitleTextColor = key
+                                        UserPreferences.setSubtitleTextColor(context, key)
+                                    }
+                                    .padding(vertical = 8.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(9.dp)
+                                            .clip(CircleShape)
+                                            .background(swatch)
+                                    )
+                                    Text(
+                                        text = label,
+                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                        color = if (isSelected) CinemaAccent else Color.White.copy(alpha = 0.6f),
+                                        fontSize = 11.5.sp
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Background Style
+                Column {
+                    Text(
+                        text = "Background Box",
+                        fontWeight = FontWeight.SemiBold,
+                        color = Color.White.copy(alpha = 0.8f),
+                        fontSize = 13.sp
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        listOf(
+                            "None" to UserPreferences.SUBTITLE_BG_NONE,
+                            "50% Black" to UserPreferences.SUBTITLE_BG_SEMI,
+                            "Solid Black" to UserPreferences.SUBTITLE_BG_SOLID
+                        ).forEach { (label, key) ->
+                            val isSelected = subtitleBgStyle == key
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(if (isSelected) CinemaAccent.copy(alpha = 0.25f) else Color(0x33141522))
+                                    .border(
+                                        width = if (isSelected) 1.5.dp else 1.dp,
+                                        color = if (isSelected) CinemaAccent else CinemaBorder,
+                                        shape = RoundedCornerShape(10.dp)
+                                    )
+                                    .clickable {
+                                        subtitleBgStyle = key
+                                        UserPreferences.setSubtitleBgStyle(context, key)
+                                    }
+                                    .padding(vertical = 8.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = label,
+                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                    color = if (isSelected) CinemaAccent else Color.White.copy(alpha = 0.6f),
+                                    fontSize = 11.5.sp
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // Edge Effect
+                Column {
+                    Text(
+                        text = "Edge Effect / Outline",
+                        fontWeight = FontWeight.SemiBold,
+                        color = Color.White.copy(alpha = 0.8f),
+                        fontSize = 13.sp
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        listOf(
+                            "Outline" to UserPreferences.SUBTITLE_EDGE_OUTLINE,
+                            "Shadow" to UserPreferences.SUBTITLE_EDGE_SHADOW,
+                            "None" to UserPreferences.SUBTITLE_EDGE_NONE
+                        ).forEach { (label, key) ->
+                            val isSelected = subtitleEdgeStyle == key
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(if (isSelected) CinemaAccent.copy(alpha = 0.25f) else Color(0x33141522))
+                                    .border(
+                                        width = if (isSelected) 1.5.dp else 1.dp,
+                                        color = if (isSelected) CinemaAccent else CinemaBorder,
+                                        shape = RoundedCornerShape(10.dp)
+                                    )
+                                    .clickable {
+                                        subtitleEdgeStyle = key
+                                        UserPreferences.setSubtitleEdgeStyle(context, key)
+                                    }
+                                    .padding(vertical = 8.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = label,
+                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                    color = if (isSelected) CinemaAccent else Color.White.copy(alpha = 0.6f),
+                                    fontSize = 11.5.sp
+                                )
+                            }
+                        }
+                    }
+                }
             }
         }
 

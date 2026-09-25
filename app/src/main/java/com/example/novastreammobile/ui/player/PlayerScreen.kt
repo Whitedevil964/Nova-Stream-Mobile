@@ -56,6 +56,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.example.novastreammobile.ui.components.bounceClick
 import com.example.novastreammobile.ui.components.bounceScale
+import com.example.novastreammobile.ui.components.SubtitlePreviewBox
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -72,6 +73,7 @@ import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.hls.HlsMediaSource
 import androidx.media3.ui.PlayerView
+import androidx.media3.ui.CaptionStyleCompat
 import android.widget.Toast
 import com.example.novastreammobile.data.local.AppDatabase
 import com.example.novastreammobile.data.local.UserPreferences
@@ -231,6 +233,24 @@ fun PlayerScreen(
     // Audio & Subtitle bottom sheet state
     var showTrackSettingsSheet by remember { mutableStateOf(false) }
     var selectedSubtitleTrackUrl by remember { mutableStateOf<String?>("default") }
+    var trackSheetTab by remember { mutableIntStateOf(0) } // 0: Audio Tracks, 1: Subtitles & Style
+
+    var subtitleFontSize by remember { mutableFloatStateOf(UserPreferences.getSubtitleFontSize(context)) }
+    var subtitleTextColor by remember { mutableStateOf(UserPreferences.getSubtitleTextColor(context)) }
+    var subtitleBgStyle by remember { mutableStateOf(UserPreferences.getSubtitleBgStyle(context)) }
+    var subtitleEdgeStyle by remember { mutableStateOf(UserPreferences.getSubtitleEdgeStyle(context)) }
+
+    fun applySubtitleStyleToView(view: PlayerView?) {
+        view?.subtitleView?.let { subView ->
+            val captionStyle = UserPreferences.getCaptionStyle(context)
+            subView.setStyle(captionStyle)
+            subView.setFixedTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, subtitleFontSize)
+        }
+    }
+
+    LaunchedEffect(subtitleFontSize, subtitleTextColor, subtitleBgStyle, subtitleEdgeStyle, playerViewRef) {
+        applySubtitleStyleToView(playerViewRef)
+    }
 
     val isInPipMode by com.example.novastreammobile.MainActivity.isInPipMode
 
@@ -854,11 +874,13 @@ fun PlayerScreen(
                                         showControls = (visibility == android.view.View.VISIBLE)
                                     }
                                 })
+                                applySubtitleStyleToView(this)
                                 playerViewRef = this
                             }
                         },
                         update = { view ->
                             view.player = exoPlayer
+                            applySubtitleStyleToView(view)
                             playerViewRef = view
                         },
                         modifier = Modifier.fillMaxSize()
@@ -1903,6 +1925,7 @@ fun PlayerScreen(
         }
 
         // Bottom Sheet: Audio & Subtitle Switcher
+        // Bottom Sheet: Audio & Subtitle Studio
         if (showTrackSettingsSheet) {
             ModalBottomSheet(
                 onDismissRequest = { showTrackSettingsSheet = false },
@@ -1922,232 +1945,560 @@ fun PlayerScreen(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 24.dp)
+                        .padding(horizontal = 20.dp)
                         .padding(bottom = 36.dp)
                 ) {
-                    Text(
-                        text = "Audio & Subtitles",
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = Color.White
-                    )
-
-                    Spacer(modifier = Modifier.height(20.dp))
-
-                    // Audio Mode Section
-                    Text(
-                        text = "AUDIO TRACK",
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = CinemaAccent,
-                        letterSpacing = 1.sp
-                    )
-
-                    Spacer(modifier = Modifier.height(10.dp))
-
+                    // Header Row
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        // Japanese Sub Chip
-                        val isSubSelected = selectedAudioLang == "ja-JP"
-                        Surface(
-                            modifier = Modifier
-                                .weight(1f)
-                                .clickable {
-                                    if (selectedAudioLang != "ja-JP") {
-                                        selectedAudioLang = "ja-JP"
-                                        val switched = applyAudioTrackSelection(exoPlayer, "ja-JP")
-                                        if (switched) {
-                                            Toast.makeText(context, "Audio switched to Japanese Sub", Toast.LENGTH_SHORT).show()
-                                        } else if (!isOfflineMode) {
-                                            resolveTrigger++
-                                        }
-                                        showTrackSettingsSheet = false
-                                    }
-                                },
-                            shape = RoundedCornerShape(14.dp),
-                            color = if (isSubSelected) CinemaAccent.copy(alpha = 0.2f) else Color(0x661A1C28),
-                            border = androidx.compose.foundation.BorderStroke(
-                                1.dp,
-                                if (isSubSelected) CinemaAccent else CinemaBorder
-                            )
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(vertical = 12.dp, horizontal = 14.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text("🇯🇵", fontSize = 18.sp)
-                                Spacer(modifier = Modifier.width(10.dp))
-                                Column {
-                                    Text(
-                                        text = "Japanese",
-                                        fontWeight = FontWeight.Bold,
-                                        fontSize = 13.sp,
-                                        color = Color.White
-                                    )
-                                    Text(
-                                        text = "Original Sub",
-                                        fontSize = 11.sp,
-                                        color = if (isSubSelected) CinemaAccent else Color.White.copy(alpha = 0.5f)
-                                    )
-                                }
-                            }
-                        }
-
-                        // English Dub Chip
-                        val isDubSelected = selectedAudioLang == "en-US"
-                        Surface(
-                            modifier = Modifier
-                                .weight(1f)
-                                .clickable {
-                                    if (selectedAudioLang != "en-US") {
-                                        selectedAudioLang = "en-US"
-                                        val switched = applyAudioTrackSelection(exoPlayer, "en-US")
-                                        if (switched) {
-                                            Toast.makeText(context, "Audio switched to English Dub", Toast.LENGTH_SHORT).show()
-                                        } else {
-                                            if (isOfflineMode) {
-                                                Toast.makeText(context, "Offline file is Japanese only. Switching to online Dub...", Toast.LENGTH_SHORT).show()
-                                                isOfflineMode = false
-                                                activeLocalFilePath = null
-                                                resolveTrigger++
-                                            } else {
-                                                Toast.makeText(context, "Resolving English Dub stream...", Toast.LENGTH_SHORT).show()
-                                                resolveTrigger++
-                                            }
-                                        }
-                                        showTrackSettingsSheet = false
-                                    }
-                                },
-                            shape = RoundedCornerShape(14.dp),
-                            color = if (isDubSelected) CinemaAccent.copy(alpha = 0.2f) else Color(0x661A1C28),
-                            border = androidx.compose.foundation.BorderStroke(
-                                1.dp,
-                                if (isDubSelected) CinemaAccent else CinemaBorder
-                            )
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(vertical = 12.dp, horizontal = 14.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text("🇺🇸", fontSize = 18.sp)
-                                Spacer(modifier = Modifier.width(10.dp))
-                                Column {
-                                    Text(
-                                        text = "English",
-                                        fontWeight = FontWeight.Bold,
-                                        fontSize = 13.sp,
-                                        color = Color.White
-                                    )
-                                    Text(
-                                        text = "English Dub",
-                                        fontSize = 11.sp,
-                                        color = if (isDubSelected) CinemaAccent else Color.White.copy(alpha = 0.5f)
-                                    )
-                                }
-                            }
-                        }
-                    }
-
-                    // Other audio tracks if present in manifest (e.g. multi-dub HLS)
-                    val otherAudioTracks = remember(playerTracks) {
-                        val list = mutableListOf<Triple<androidx.media3.common.TrackGroup, Int, String>>()
-                        playerTracks?.groups?.forEach { group ->
-                            if (group.type == C.TRACK_TYPE_AUDIO) {
-                                for (i in 0 until group.length) {
-                                    val f = group.getTrackFormat(i)
-                                    val l = f.language?.lowercase() ?: ""
-                                    val name = f.label ?: f.language ?: "Audio $i"
-                                    val isJpn = l.startsWith("ja") || l.startsWith("jp") || name.contains("japanese", ignoreCase = true)
-                                    val isEng = l.startsWith("en") || name.contains("english", ignoreCase = true)
-                                    if (!isJpn && !isEng) {
-                                        list.add(Triple(group.mediaTrackGroup, i, name))
-                                    }
-                                }
-                            }
-                        }
-                        list
-                    }
-
-                    if (otherAudioTracks.isNotEmpty()) {
-                        Spacer(modifier = Modifier.height(14.dp))
                         Text(
-                            text = "OTHER AUDIO TRACKS",
+                            text = "Audio & Subtitle Studio",
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = Color.White
+                        )
+                        IconButton(
+                            onClick = { showTrackSettingsSheet = false },
+                            modifier = Modifier.size(32.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Close,
+                                contentDescription = "Close",
+                                tint = Color.White.copy(alpha = 0.7f),
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(14.dp))
+
+                    // Tab Segmented Selector
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(Color(0xFF161822))
+                            .padding(4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        // Audio Tab
+                        val isAudioTab = trackSheetTab == 0
+                        Surface(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clickable {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    trackSheetTab = 0
+                                },
+                            shape = RoundedCornerShape(10.dp),
+                            color = if (isAudioTab) CinemaAccent else Color.Transparent
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(vertical = 10.dp),
+                                horizontalArrangement = Arrangement.Center,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Audiotrack,
+                                    contentDescription = null,
+                                    tint = if (isAudioTab) Color.White else Color.White.copy(alpha = 0.6f),
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = "Audio Tracks",
+                                    fontWeight = if (isAudioTab) FontWeight.Bold else FontWeight.Medium,
+                                    fontSize = 13.sp,
+                                    color = if (isAudioTab) Color.White else Color.White.copy(alpha = 0.6f)
+                                )
+                            }
+                        }
+
+                        // Subtitles Tab
+                        val isSubTab = trackSheetTab == 1
+                        Surface(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clickable {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    trackSheetTab = 1
+                                },
+                            shape = RoundedCornerShape(10.dp),
+                            color = if (isSubTab) CinemaAccent else Color.Transparent
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(vertical = 10.dp),
+                                horizontalArrangement = Arrangement.Center,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Subtitles,
+                                    contentDescription = null,
+                                    tint = if (isSubTab) Color.White else Color.White.copy(alpha = 0.6f),
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = "Subtitles & Style",
+                                    fontWeight = if (isSubTab) FontWeight.Bold else FontWeight.Medium,
+                                    fontSize = 13.sp,
+                                    color = if (isSubTab) Color.White else Color.White.copy(alpha = 0.6f)
+                                )
+                            }
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(18.dp))
+
+                    if (trackSheetTab == 0) {
+                        // --- TAB 0: AUDIO TRACKS ---
+                        Text(
+                            text = "AUDIO STREAM SOURCE",
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Bold,
                             color = CinemaAccent,
                             letterSpacing = 1.sp
                         )
-                        Spacer(modifier = Modifier.height(8.dp))
-                        otherAudioTracks.forEach { (mediaTrackGroup, idx, label) ->
-                            val isSelected = playerTracks?.groups
-                                ?.firstOrNull { it.mediaTrackGroup == mediaTrackGroup }
-                                ?.isTrackSelected(idx) == true
-                            TrackOptionRow(
-                                label = label,
-                                isSelected = isSelected,
-                                onClick = {
-                                    exoPlayer?.trackSelectionParameters = exoPlayer?.trackSelectionParameters
-                                        ?.buildUpon()
-                                        ?.setOverrideForType(TrackSelectionOverride(mediaTrackGroup, idx))
-                                        ?.build() ?: return@TrackOptionRow
-                                    Toast.makeText(context, "Audio switched to $label", Toast.LENGTH_SHORT).show()
-                                    showTrackSettingsSheet = false
+
+                        Spacer(modifier = Modifier.height(10.dp))
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            // Japanese Sub Chip
+                            val isSubSelected = selectedAudioLang == "ja-JP"
+                            Surface(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clickable {
+                                        if (selectedAudioLang != "ja-JP") {
+                                            selectedAudioLang = "ja-JP"
+                                            val switched = applyAudioTrackSelection(exoPlayer, "ja-JP")
+                                            if (switched) {
+                                                Toast.makeText(context, "Switched to Japanese Original", Toast.LENGTH_SHORT).show()
+                                            } else if (!isOfflineMode) {
+                                                resolveTrigger++
+                                            }
+                                        }
+                                    },
+                                shape = RoundedCornerShape(14.dp),
+                                color = if (isSubSelected) CinemaAccent.copy(alpha = 0.2f) else Color(0x661A1C28),
+                                border = androidx.compose.foundation.BorderStroke(
+                                    1.dp,
+                                    if (isSubSelected) CinemaAccent else CinemaBorder
+                                )
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(vertical = 12.dp, horizontal = 12.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text("🇯🇵", fontSize = 20.sp)
+                                    Spacer(modifier = Modifier.width(10.dp))
+                                    Column {
+                                        Text(
+                                            text = "Japanese",
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = 13.sp,
+                                            color = Color.White
+                                        )
+                                        Text(
+                                            text = "Original Sub",
+                                            fontSize = 11.sp,
+                                            color = if (isSubSelected) CinemaAccent else Color.White.copy(alpha = 0.5f)
+                                        )
+                                    }
                                 }
-                            )
-                        }
-                    }
+                            }
 
-                    Spacer(modifier = Modifier.height(24.dp))
-
-                    // Subtitles Section
-                    val subtitleList = resolvedStream?.subtitles ?: emptyList()
-                    Text(
-                        text = "SUBTITLES (${if (subtitleList.isEmpty()) "NONE AVAILABLE" else "${subtitleList.size} TRACKS"})",
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = CinemaAccent,
-                        letterSpacing = 1.sp
-                    )
-
-                    Spacer(modifier = Modifier.height(10.dp))
-
-                    // Subtitles Off option
-                    TrackOptionRow(
-                        label = "Off",
-                        isSelected = selectedSubtitleTrackUrl == null,
-                        onClick = {
-                            selectedSubtitleTrackUrl = null
-                            exoPlayer?.trackSelectionParameters = exoPlayer?.trackSelectionParameters
-                                ?.buildUpon()
-                                ?.setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
-                                ?.build() ?: return@TrackOptionRow
-                            showTrackSettingsSheet = false
-                        }
-                    )
-
-                    // Subtitle Tracks list
-                    LazyColumn(
-                        modifier = Modifier.fillMaxWidth().heightIn(max = 200.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        items(subtitleList) { track ->
-                            val isSelected = selectedSubtitleTrackUrl == track.url || 
-                                (selectedSubtitleTrackUrl == "default" && track.lang.contains("English", ignoreCase = true))
-                            TrackOptionRow(
-                                label = track.lang,
-                                isSelected = isSelected,
-                                onClick = {
-                                    selectedSubtitleTrackUrl = track.url
-                                    exoPlayer?.trackSelectionParameters = exoPlayer?.trackSelectionParameters
-                                        ?.buildUpon()
-                                        ?.setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
-                                        ?.setPreferredTextLanguage(track.lang)
-                                        ?.build() ?: return@TrackOptionRow
-                                    showTrackSettingsSheet = false
+                            // English Dub Chip
+                            val isDubSelected = selectedAudioLang == "en-US"
+                            Surface(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clickable {
+                                        if (selectedAudioLang != "en-US") {
+                                            selectedAudioLang = "en-US"
+                                            val switched = applyAudioTrackSelection(exoPlayer, "en-US")
+                                            if (switched) {
+                                                Toast.makeText(context, "Switched to English Dub", Toast.LENGTH_SHORT).show()
+                                            } else {
+                                                if (isOfflineMode) {
+                                                    Toast.makeText(context, "Offline file is Japanese only. Switching to online Dub...", Toast.LENGTH_SHORT).show()
+                                                    isOfflineMode = false
+                                                    activeLocalFilePath = null
+                                                    resolveTrigger++
+                                                } else {
+                                                    Toast.makeText(context, "Resolving English Dub stream...", Toast.LENGTH_SHORT).show()
+                                                    resolveTrigger++
+                                                }
+                                            }
+                                        }
+                                    },
+                                shape = RoundedCornerShape(14.dp),
+                                color = if (isDubSelected) CinemaAccent.copy(alpha = 0.2f) else Color(0x661A1C28),
+                                border = androidx.compose.foundation.BorderStroke(
+                                    1.dp,
+                                    if (isDubSelected) CinemaAccent else CinemaBorder
+                                )
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(vertical = 12.dp, horizontal = 12.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text("🇺🇸", fontSize = 20.sp)
+                                    Spacer(modifier = Modifier.width(10.dp))
+                                    Column {
+                                        Text(
+                                            text = "English",
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = 13.sp,
+                                            color = Color.White
+                                        )
+                                        Text(
+                                            text = "English Dub",
+                                            fontSize = 11.sp,
+                                            color = if (isDubSelected) CinemaAccent else Color.White.copy(alpha = 0.5f)
+                                        )
+                                    }
                                 }
+                            }
+                        }
+
+                        // In-Stream Audio Tracks detected by ExoPlayer
+                        val allAudioTracks = remember(playerTracks) {
+                            val list = mutableListOf<Triple<androidx.media3.common.TrackGroup, Int, String>>()
+                            playerTracks?.groups?.forEach { group ->
+                                if (group.type == C.TRACK_TYPE_AUDIO) {
+                                    for (i in 0 until group.length) {
+                                        val f = group.getTrackFormat(i)
+                                        val lang = f.language?.uppercase() ?: ""
+                                        val label = f.label ?: if (lang.isNotBlank()) "Track ($lang)" else "Audio Track $i"
+                                        val details = buildString {
+                                            append(label)
+                                            if (f.channelCount > 0) {
+                                                append(" • ")
+                                                append(if (f.channelCount == 6) "5.1 Surround" else "${f.channelCount}.0 Stereo")
+                                            }
+                                            if (f.sampleRate > 0) {
+                                                append(" • ")
+                                                append("${f.sampleRate / 1000}kHz")
+                                            }
+                                        }
+                                        list.add(Triple(group.mediaTrackGroup, i, details))
+                                    }
+                                }
+                            }
+                            list
+                        }
+
+                        if (allAudioTracks.isNotEmpty()) {
+                            Spacer(modifier = Modifier.height(18.dp))
+                            Text(
+                                text = "IN-STREAM AUDIO TRACKS (${allAudioTracks.size})",
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = CinemaAccent,
+                                letterSpacing = 1.sp
                             )
+                            Spacer(modifier = Modifier.height(8.dp))
+                            LazyColumn(
+                                modifier = Modifier.fillMaxWidth().heightIn(max = 180.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                items(allAudioTracks) { (mediaTrackGroup, idx, label) ->
+                                    val isSelected = playerTracks?.groups
+                                        ?.firstOrNull { it.mediaTrackGroup == mediaTrackGroup }
+                                        ?.isTrackSelected(idx) == true
+                                    TrackOptionRow(
+                                        label = label,
+                                        isSelected = isSelected,
+                                        onClick = {
+                                            exoPlayer?.trackSelectionParameters = exoPlayer?.trackSelectionParameters
+                                                ?.buildUpon()
+                                                ?.setOverrideForType(TrackSelectionOverride(mediaTrackGroup, idx))
+                                                ?.build() ?: return@TrackOptionRow
+                                            Toast.makeText(context, "Audio switched to $label", Toast.LENGTH_SHORT).show()
+                                        }
+                                    )
+                                }
+                            }
+                        }
+                    } else {
+                        // --- TAB 1: SUBTITLES & STYLING ---
+                        LazyColumn(
+                            modifier = Modifier.fillMaxWidth().heightIn(max = 420.dp),
+                            verticalArrangement = Arrangement.spacedBy(16.dp)
+                        ) {
+                            // Subtitle Track Selection
+                            item {
+                                val subtitleList = resolvedStream?.subtitles ?: emptyList()
+                                Text(
+                                    text = "SELECT SUBTITLE TRACK (${if (subtitleList.isEmpty()) "NONE AVAILABLE" else "${subtitleList.size} TRACKS"})",
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = CinemaAccent,
+                                    letterSpacing = 1.sp
+                                )
+                                Spacer(modifier = Modifier.height(8.dp))
+                                TrackOptionRow(
+                                    label = "Off (Subtitles Disabled)",
+                                    isSelected = selectedSubtitleTrackUrl == null,
+                                    onClick = {
+                                        selectedSubtitleTrackUrl = null
+                                        exoPlayer?.trackSelectionParameters = exoPlayer?.trackSelectionParameters
+                                            ?.buildUpon()
+                                            ?.setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
+                                            ?.build() ?: return@TrackOptionRow
+                                    }
+                                )
+                                subtitleList.forEach { track ->
+                                    val isSelected = selectedSubtitleTrackUrl == track.url ||
+                                        (selectedSubtitleTrackUrl == "default" && track.lang.contains("English", ignoreCase = true))
+                                    TrackOptionRow(
+                                        label = track.lang,
+                                        isSelected = isSelected,
+                                        onClick = {
+                                            selectedSubtitleTrackUrl = track.url
+                                            exoPlayer?.trackSelectionParameters = exoPlayer?.trackSelectionParameters
+                                                ?.buildUpon()
+                                                ?.setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
+                                                ?.setPreferredTextLanguage(track.lang)
+                                                ?.build() ?: return@TrackOptionRow
+                                        }
+                                    )
+                                }
+                            }
+
+                            // Live Subtitle Preview Box
+                            item {
+                                Text(
+                                    text = "LIVE SUBTITLE PREVIEW",
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = CinemaAccent,
+                                    letterSpacing = 1.sp
+                                )
+                                Spacer(modifier = Modifier.height(8.dp))
+                                SubtitlePreviewBox(
+                                    fontSizeSp = subtitleFontSize,
+                                    textColorKey = subtitleTextColor,
+                                    bgStyleKey = subtitleBgStyle,
+                                    edgeStyleKey = subtitleEdgeStyle
+                                )
+                            }
+
+                            // Font Size Controls
+                            item {
+                                Text(
+                                    text = "FONT SIZE",
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color.White.copy(alpha = 0.8f)
+                                )
+                                Spacer(modifier = Modifier.height(6.dp))
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    val sizes = listOf(
+                                        "Small" to UserPreferences.SUBTITLE_SIZE_SMALL,
+                                        "Medium" to UserPreferences.SUBTITLE_SIZE_MEDIUM,
+                                        "Large" to UserPreferences.SUBTITLE_SIZE_LARGE,
+                                        "X-Large" to UserPreferences.SUBTITLE_SIZE_XLARGE
+                                    )
+                                    sizes.forEach { (label, sz) ->
+                                        val isSelected = subtitleFontSize == sz
+                                        Surface(
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .clickable {
+                                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                    subtitleFontSize = sz
+                                                    UserPreferences.setSubtitleFontSize(context, sz)
+                                                    applySubtitleStyleToView(playerViewRef)
+                                                },
+                                            shape = RoundedCornerShape(8.dp),
+                                            color = if (isSelected) CinemaAccent.copy(alpha = 0.25f) else Color(0x661A1C28),
+                                            border = androidx.compose.foundation.BorderStroke(
+                                                1.dp,
+                                                if (isSelected) CinemaAccent else CinemaBorder
+                                            )
+                                        ) {
+                                            Text(
+                                                text = label,
+                                                fontSize = 11.5.sp,
+                                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                                                color = if (isSelected) CinemaAccent else Color.White.copy(alpha = 0.7f),
+                                                textAlign = TextAlign.Center,
+                                                modifier = Modifier.padding(vertical = 8.dp)
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+
+                            // Text Color Controls
+                            item {
+                                Text(
+                                    text = "TEXT COLOR",
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color.White.copy(alpha = 0.8f)
+                                )
+                                Spacer(modifier = Modifier.height(6.dp))
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    val colors = listOf(
+                                        Triple("White", UserPreferences.SUBTITLE_COLOR_WHITE, Color.White),
+                                        Triple("Gold", UserPreferences.SUBTITLE_COLOR_YELLOW, Color(0xFFFFE600)),
+                                        Triple("Cyan", UserPreferences.SUBTITLE_COLOR_CYAN, Color(0xFF00E5FF)),
+                                        Triple("Emerald", UserPreferences.SUBTITLE_COLOR_GREEN, Color(0xFF10B981))
+                                    )
+                                    colors.forEach { (label, key, swatchColor) ->
+                                        val isSelected = subtitleTextColor == key
+                                        Surface(
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .clickable {
+                                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                    subtitleTextColor = key
+                                                    UserPreferences.setSubtitleTextColor(context, key)
+                                                    applySubtitleStyleToView(playerViewRef)
+                                                },
+                                            shape = RoundedCornerShape(8.dp),
+                                            color = if (isSelected) CinemaAccent.copy(alpha = 0.25f) else Color(0x661A1C28),
+                                            border = androidx.compose.foundation.BorderStroke(
+                                                1.dp,
+                                                if (isSelected) CinemaAccent else CinemaBorder
+                                            )
+                                        ) {
+                                            Row(
+                                                modifier = Modifier.padding(vertical = 8.dp, horizontal = 4.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.Center
+                                            ) {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .size(10.dp)
+                                                        .clip(CircleShape)
+                                                        .background(swatchColor)
+                                                )
+                                                Spacer(modifier = Modifier.width(5.dp))
+                                                Text(
+                                                    text = label,
+                                                    fontSize = 11.5.sp,
+                                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                                                    color = if (isSelected) CinemaAccent else Color.White.copy(alpha = 0.7f)
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
+                            // Background Style Controls
+                            item {
+                                Text(
+                                    text = "BACKGROUND STYLE",
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color.White.copy(alpha = 0.8f)
+                                )
+                                Spacer(modifier = Modifier.height(6.dp))
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    val bgStyles = listOf(
+                                        "None" to UserPreferences.SUBTITLE_BG_NONE,
+                                        "50% Black" to UserPreferences.SUBTITLE_BG_SEMI,
+                                        "Solid Black" to UserPreferences.SUBTITLE_BG_SOLID
+                                    )
+                                    bgStyles.forEach { (label, key) ->
+                                        val isSelected = subtitleBgStyle == key
+                                        Surface(
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .clickable {
+                                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                    subtitleBgStyle = key
+                                                    UserPreferences.setSubtitleBgStyle(context, key)
+                                                    applySubtitleStyleToView(playerViewRef)
+                                                },
+                                            shape = RoundedCornerShape(8.dp),
+                                            color = if (isSelected) CinemaAccent.copy(alpha = 0.25f) else Color(0x661A1C28),
+                                            border = androidx.compose.foundation.BorderStroke(
+                                                1.dp,
+                                                if (isSelected) CinemaAccent else CinemaBorder
+                                            )
+                                        ) {
+                                            Text(
+                                                text = label,
+                                                fontSize = 11.5.sp,
+                                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                                                color = if (isSelected) CinemaAccent else Color.White.copy(alpha = 0.7f),
+                                                textAlign = TextAlign.Center,
+                                                modifier = Modifier.padding(vertical = 8.dp)
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+
+                            // Edge Effect Controls
+                            item {
+                                Text(
+                                    text = "OUTLINE / EDGE STYLE",
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color.White.copy(alpha = 0.8f)
+                                )
+                                Spacer(modifier = Modifier.height(6.dp))
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    val edgeStyles = listOf(
+                                        "Outline" to UserPreferences.SUBTITLE_EDGE_OUTLINE,
+                                        "Shadow" to UserPreferences.SUBTITLE_EDGE_SHADOW,
+                                        "None" to UserPreferences.SUBTITLE_EDGE_NONE
+                                    )
+                                    edgeStyles.forEach { (label, key) ->
+                                        val isSelected = subtitleEdgeStyle == key
+                                        Surface(
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .clickable {
+                                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                    subtitleEdgeStyle = key
+                                                    UserPreferences.setSubtitleEdgeStyle(context, key)
+                                                    applySubtitleStyleToView(playerViewRef)
+                                                },
+                                            shape = RoundedCornerShape(8.dp),
+                                            color = if (isSelected) CinemaAccent.copy(alpha = 0.25f) else Color(0x661A1C28),
+                                            border = androidx.compose.foundation.BorderStroke(
+                                                1.dp,
+                                                if (isSelected) CinemaAccent else CinemaBorder
+                                            )
+                                        ) {
+                                            Text(
+                                                text = label,
+                                                fontSize = 11.5.sp,
+                                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                                                color = if (isSelected) CinemaAccent else Color.White.copy(alpha = 0.7f),
+                                                textAlign = TextAlign.Center,
+                                                modifier = Modifier.padding(vertical = 8.dp)
+                                            )
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
                 }

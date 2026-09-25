@@ -203,6 +203,102 @@ object UserPreferences {
     fun clearRecentSearches(context: Context) {
         getPrefs(context).edit().remove(KEY_RECENT_SEARCHES).apply()
     }
+
+    // --- Subtitle Customization Preferences ---
+    private const val KEY_SUBTITLE_FONT_SIZE = "subtitle_font_size_sp"
+    private const val KEY_SUBTITLE_TEXT_COLOR = "subtitle_text_color"
+    private const val KEY_SUBTITLE_BG_STYLE = "subtitle_bg_style"
+    private const val KEY_SUBTITLE_EDGE_STYLE = "subtitle_edge_style"
+
+    const val SUBTITLE_SIZE_SMALL = 14f
+    const val SUBTITLE_SIZE_MEDIUM = 18f
+    const val SUBTITLE_SIZE_LARGE = 22f
+    const val SUBTITLE_SIZE_XLARGE = 26f
+
+    const val SUBTITLE_COLOR_WHITE = "white"
+    const val SUBTITLE_COLOR_YELLOW = "yellow"
+    const val SUBTITLE_COLOR_CYAN = "cyan"
+    const val SUBTITLE_COLOR_GREEN = "green"
+
+    const val SUBTITLE_BG_NONE = "none"
+    const val SUBTITLE_BG_SEMI = "semi"
+    const val SUBTITLE_BG_SOLID = "solid"
+
+    const val SUBTITLE_EDGE_OUTLINE = "outline"
+    const val SUBTITLE_EDGE_SHADOW = "shadow"
+    const val SUBTITLE_EDGE_NONE = "none"
+
+    fun getSubtitleFontSize(context: Context): Float {
+        return getPrefs(context).getFloat(KEY_SUBTITLE_FONT_SIZE, SUBTITLE_SIZE_MEDIUM)
+    }
+
+    fun setSubtitleFontSize(context: Context, sizeSp: Float) {
+        getPrefs(context).edit().putFloat(KEY_SUBTITLE_FONT_SIZE, sizeSp).apply()
+    }
+
+    fun getSubtitleTextColor(context: Context): String {
+        return getPrefs(context).getString(KEY_SUBTITLE_TEXT_COLOR, SUBTITLE_COLOR_WHITE) ?: SUBTITLE_COLOR_WHITE
+    }
+
+    fun setSubtitleTextColor(context: Context, color: String) {
+        getPrefs(context).edit().putString(KEY_SUBTITLE_TEXT_COLOR, color).apply()
+    }
+
+    fun getSubtitleBgStyle(context: Context): String {
+        return getPrefs(context).getString(KEY_SUBTITLE_BG_STYLE, SUBTITLE_BG_SEMI) ?: SUBTITLE_BG_SEMI
+    }
+
+    fun setSubtitleBgStyle(context: Context, style: String) {
+        getPrefs(context).edit().putString(KEY_SUBTITLE_BG_STYLE, style).apply()
+    }
+
+    fun getSubtitleEdgeStyle(context: Context): String {
+        return getPrefs(context).getString(KEY_SUBTITLE_EDGE_STYLE, SUBTITLE_EDGE_OUTLINE) ?: SUBTITLE_EDGE_OUTLINE
+    }
+
+    fun setSubtitleEdgeStyle(context: Context, style: String) {
+        getPrefs(context).edit().putString(KEY_SUBTITLE_EDGE_STYLE, style).apply()
+    }
+
+    @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+    fun getCaptionStyle(context: Context): androidx.media3.ui.CaptionStyleCompat {
+        val colorKey = getSubtitleTextColor(context)
+        val fgColor = when (colorKey) {
+            SUBTITLE_COLOR_YELLOW -> android.graphics.Color.parseColor("#FFFFE600")
+            SUBTITLE_COLOR_CYAN -> android.graphics.Color.parseColor("#FF00E5FF")
+            SUBTITLE_COLOR_GREEN -> android.graphics.Color.parseColor("#FF10B981")
+            else -> android.graphics.Color.WHITE
+        }
+
+        val bgKey = getSubtitleBgStyle(context)
+        val bgColor = when (bgKey) {
+            SUBTITLE_BG_NONE -> android.graphics.Color.TRANSPARENT
+            SUBTITLE_BG_SOLID -> android.graphics.Color.BLACK
+            else -> android.graphics.Color.argb(160, 0, 0, 0)
+        }
+
+        val edgeKey = getSubtitleEdgeStyle(context)
+        val edgeType = when (edgeKey) {
+            SUBTITLE_EDGE_NONE -> androidx.media3.ui.CaptionStyleCompat.EDGE_TYPE_NONE
+            SUBTITLE_EDGE_SHADOW -> androidx.media3.ui.CaptionStyleCompat.EDGE_TYPE_DROP_SHADOW
+            else -> androidx.media3.ui.CaptionStyleCompat.EDGE_TYPE_OUTLINE
+        }
+
+        val edgeColor = if (edgeType != androidx.media3.ui.CaptionStyleCompat.EDGE_TYPE_NONE) {
+            android.graphics.Color.BLACK
+        } else {
+            android.graphics.Color.TRANSPARENT
+        }
+
+        return androidx.media3.ui.CaptionStyleCompat(
+            fgColor,
+            bgColor,
+            android.graphics.Color.TRANSPARENT,
+            edgeType,
+            edgeColor,
+            android.graphics.Typeface.DEFAULT_BOLD
+        )
+    }
 }
 
 
