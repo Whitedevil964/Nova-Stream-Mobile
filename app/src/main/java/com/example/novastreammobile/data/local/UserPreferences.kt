@@ -16,7 +16,6 @@ object UserPreferences {
 
     const val AUDIO_SUB = "ja-JP"
     const val AUDIO_DUB = "en-US"
-    const val AUDIO_HINDI = "hi-IN"
 
     const val QUALITY_AUTO = "auto"
     const val QUALITY_1080 = "1080"
@@ -28,19 +27,17 @@ object UserPreferences {
     }
 
     fun getPreferredAudioLanguage(context: Context): String {
-        return getPrefs(context).getString(KEY_PREFERRED_AUDIO, AUDIO_SUB) ?: AUDIO_SUB
+        val saved = getPrefs(context).getString(KEY_PREFERRED_AUDIO, AUDIO_SUB) ?: AUDIO_SUB
+        return if (saved == AUDIO_DUB) AUDIO_DUB else AUDIO_SUB
     }
 
     fun setPreferredAudioLanguage(context: Context, lang: String) {
-        getPrefs(context).edit().putString(KEY_PREFERRED_AUDIO, lang).apply()
+        val valid = if (lang == AUDIO_DUB) AUDIO_DUB else AUDIO_SUB
+        getPrefs(context).edit().putString(KEY_PREFERRED_AUDIO, valid).apply()
     }
 
     fun isDubPreferred(context: Context): Boolean {
         return getPreferredAudioLanguage(context) == AUDIO_DUB
-    }
-
-    fun isHindiPreferred(context: Context): Boolean {
-        return getPreferredAudioLanguage(context) == AUDIO_HINDI
     }
 
     fun getAutoPlayNext(context: Context): Boolean {

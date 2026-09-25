@@ -365,26 +365,6 @@ fun SettingsScreen() {
                         }
                     )
                 }
-
-                Spacer(modifier = Modifier.height(10.dp))
-
-                // Hindi Dub Card
-                val isHindi = preferredAudio == UserPreferences.AUDIO_HINDI
-                AudioOptionCard(
-                    modifier = Modifier.fillMaxWidth(),
-                    emoji = "🇮🇳",
-                    title = "Dub (Hindi / हिंदी)",
-                    badge = "MULTI-AUDIO",
-                    subtitle = "Hindi voiceover track (detects in-stream Hindi audio & dedicated dubs)",
-                    isSelected = isHindi,
-                    onClick = {
-                        if (!isHindi) {
-                            preferredAudio = UserPreferences.AUDIO_HINDI
-                            UserPreferences.setPreferredAudioLanguage(context, UserPreferences.AUDIO_HINDI)
-                            Toast.makeText(context, "Default audio set to Hindi Dub", Toast.LENGTH_SHORT).show()
-                        }
-                    }
-                )
             }
         }
 

@@ -97,14 +97,8 @@ tailrec fun Context.findActivity(): Activity? = when (this) {
 
 private fun applyAudioTrackSelection(player: Player?, audioLang: String): Boolean {
     if (player == null) return false
-    val isHindi = audioLang.equals("hi-IN", ignoreCase = true) || audioLang.startsWith("hi", ignoreCase = true) || audioLang.startsWith("hin", ignoreCase = true)
     val isEnglish = audioLang.equals("en-US", ignoreCase = true) || audioLang.startsWith("en", ignoreCase = true)
-    val isJapanese = audioLang.equals("ja-JP", ignoreCase = true) || audioLang.startsWith("ja", ignoreCase = true) || audioLang.startsWith("jp", ignoreCase = true)
-    val preferredLang3 = when {
-        isHindi -> "hin"
-        isEnglish -> "eng"
-        else -> "jpn"
-    }
+    val preferredLang3 = if (isEnglish) "eng" else "jpn"
 
     val tracks = player.currentTracks
     for (group in tracks.groups) {
@@ -115,11 +109,10 @@ private fun applyAudioTrackSelection(player: Player?, audioLang: String): Boolea
                 val lang = format.language?.lowercase() ?: ""
                 val label = format.label?.lowercase() ?: ""
 
-                val matches = when {
-                    isHindi -> lang == "hin" || lang == "hi" || label.contains("hindi", ignoreCase = true)
-                    isEnglish -> lang == "eng" || lang == "en" || label.contains("english", ignoreCase = true) || label.contains("dub", ignoreCase = true)
-                    isJapanese -> lang == "jpn" || lang == "ja" || label.contains("japanese", ignoreCase = true) || label.contains("sub", ignoreCase = true) || label.contains("original", ignoreCase = true)
-                    else -> false
+                val matches = if (isEnglish) {
+                    lang == "eng" || lang == "en" || label.contains("english", ignoreCase = true) || label.contains("dub", ignoreCase = true)
+                } else {
+                    lang == "jpn" || lang == "ja" || label.contains("japanese", ignoreCase = true) || label.contains("sub", ignoreCase = true) || label.contains("original", ignoreCase = true)
                 }
 
                 if (matches) {
@@ -369,11 +362,7 @@ fun PlayerScreen(
 
         isResolving = true
         errorMessage = null
-        val langLabel = when (selectedAudioLang) {
-            "hi-IN" -> "Hindi Dub"
-            "en-US" -> "English Dub"
-            else -> "Japanese Sub"
-        }
+        val langLabel = if (selectedAudioLang == "en-US") "English Dub" else "Japanese Sub"
         statusText = "Searching streaming servers ($langLabel)..."
 
         val result = AnimeStreamResolver.resolve(
@@ -1131,11 +1120,7 @@ fun PlayerScreen(
                                     )
                                     Spacer(modifier = Modifier.width(6.dp))
                                     Text(
-                                        text = "• " + when (selectedAudioLang) {
-                                            "hi-IN" -> "Hindi"
-                                            "en-US" -> "Dub"
-                                            else -> "Sub"
-                                        },
+                                        text = "• " + if (selectedAudioLang == "en-US") "Dub" else "Sub",
                                         color = Color.White.copy(alpha = 0.6f),
                                         fontSize = 11.sp
                                     )
@@ -1339,11 +1324,7 @@ fun PlayerScreen(
                                     )
                                     Spacer(modifier = Modifier.width(6.dp))
                                     Text(
-                                        text = "• " + when (selectedAudioLang) {
-                                            "hi-IN" -> "Hindi"
-                                            "en-US" -> "Dub"
-                                            else -> "Sub"
-                                        },
+                                        text = "• " + if (selectedAudioLang == "en-US") "Dub" else "Sub",
                                         color = Color.White.copy(alpha = 0.6f),
                                         fontSize = 11.sp
                                     )
@@ -2196,67 +2177,6 @@ fun PlayerScreen(
                                 }
                             }
 
-                            // Hindi Dub Chip
-                            val isHindiSelected = selectedAudioLang == "hi-IN"
-                            Surface(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable {
-                                        if (selectedAudioLang != "hi-IN") {
-                                            selectedAudioLang = "hi-IN"
-                                            val switched = applyAudioTrackSelection(exoPlayer, "hi-IN")
-                                            if (switched) {
-                                                Toast.makeText(context, "Switched to Hindi Audio Track", Toast.LENGTH_SHORT).show()
-                                            } else {
-                                                if (isOfflineMode) {
-                                                    Toast.makeText(context, "Offline file has no Hindi track. Searching online...", Toast.LENGTH_SHORT).show()
-                                                    isOfflineMode = false
-                                                    activeLocalFilePath = null
-                                                    resolveTrigger++
-                                                } else {
-                                                    Toast.makeText(context, "Resolving Hindi Dub stream...", Toast.LENGTH_SHORT).show()
-                                                    resolveTrigger++
-                                                }
-                                            }
-                                        }
-                                    },
-                                shape = RoundedCornerShape(14.dp),
-                                color = if (isHindiSelected) CinemaAccent.copy(alpha = 0.2f) else Color(0x661A1C28),
-                                border = androidx.compose.foundation.BorderStroke(
-                                    1.dp,
-                                    if (isHindiSelected) CinemaAccent else CinemaBorder
-                                )
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(vertical = 12.dp, horizontal = 14.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Text("🇮🇳", fontSize = 20.sp)
-                                    Spacer(modifier = Modifier.width(12.dp))
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = "Hindi (हिंदी)",
-                                            fontWeight = FontWeight.Bold,
-                                            fontSize = 13.sp,
-                                            color = Color.White
-                                        )
-                                        Text(
-                                            text = "Hindi Dub & In-Stream Multi-Audio",
-                                            fontSize = 11.sp,
-                                            color = if (isHindiSelected) CinemaAccent else Color.White.copy(alpha = 0.5f)
-                                        )
-                                    }
-                                    if (isHindiSelected) {
-                                        Text(
-                                            text = "ACTIVE",
-                                            fontSize = 10.sp,
-                                            fontWeight = FontWeight.ExtraBold,
-                                            color = CinemaAccent,
-                                            letterSpacing = 0.5.sp
-                                        )
-                                    }
-                                }
-                            }
                         }
 
                         // In-Stream Audio Tracks detected by ExoPlayer
@@ -2268,13 +2188,11 @@ fun PlayerScreen(
                                         val f = group.getTrackFormat(i)
                                         val lang = f.language?.uppercase() ?: ""
                                         val langFlag = when {
-                                            lang == "HIN" || lang == "HI" || f.label?.contains("hindi", ignoreCase = true) == true -> "🇮🇳 "
                                             lang == "ENG" || lang == "EN" || f.label?.contains("english", ignoreCase = true) == true -> "🇺🇸 "
                                             lang == "JPN" || lang == "JA" || f.label?.contains("japanese", ignoreCase = true) == true -> "🇯🇵 "
                                             else -> "🎵 "
                                         }
                                         val cleanTitle = when {
-                                            lang == "HIN" || lang == "HI" || f.label?.contains("hindi", ignoreCase = true) == true -> "Hindi"
                                             lang == "ENG" || lang == "EN" || f.label?.contains("english", ignoreCase = true) == true -> "English"
                                             lang == "JPN" || lang == "JA" || f.label?.contains("japanese", ignoreCase = true) == true -> "Japanese"
                                             !f.label.isNullOrBlank() -> f.label!!
