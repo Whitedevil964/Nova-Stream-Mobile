@@ -13,3 +13,9 @@ local.properties
 /*.xml
 /*.raw
 .kotlin
+*.apk
+*.aab
+*.jks
+*.keystore
+keystore.properties
+/keystore/

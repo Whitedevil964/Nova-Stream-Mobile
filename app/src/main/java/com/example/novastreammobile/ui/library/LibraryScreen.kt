@@ -34,6 +34,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.example.novastreammobile.data.download.EpisodeDownloadManager
+import com.example.novastreammobile.data.download.NovaStreamDownloadService
 import com.example.novastreammobile.data.local.AnimeEntity
 import com.example.novastreammobile.data.local.AppDatabase
 import com.example.novastreammobile.data.local.DownloadEntity
@@ -417,7 +418,7 @@ fun LibraryScreen(
                                             EpisodeDownloadManager.deleteDownload(context, download.id)
                                         },
                                         onRetry = {
-                                            EpisodeDownloadManager.startDownload(
+                                            NovaStreamDownloadService.startDownload(
                                                 context = context,
                                                 animeId = download.animeId,
                                                 animeTitle = download.animeTitle,

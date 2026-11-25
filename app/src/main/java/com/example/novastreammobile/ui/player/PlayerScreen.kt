@@ -75,6 +75,8 @@ import androidx.media3.exoplayer.hls.HlsMediaSource
 import androidx.media3.ui.PlayerView
 import androidx.media3.ui.CaptionStyleCompat
 import android.widget.Toast
+import com.example.novastreammobile.data.hindi.HindiAnimeRepository
+import com.example.novastreammobile.data.hindi.HindiEpisode
 import com.example.novastreammobile.data.local.AppDatabase
 import com.example.novastreammobile.data.local.UserPreferences
 import com.example.novastreammobile.data.local.WatchHistoryEntity
@@ -87,7 +89,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.net.URLEncoder
 
 tailrec fun Context.findActivity(): Activity? = when (this) {
     is Activity -> this
@@ -97,8 +98,13 @@ tailrec fun Context.findActivity(): Activity? = when (this) {
 
 private fun applyAudioTrackSelection(player: Player?, audioLang: String): Boolean {
     if (player == null) return false
+    val isHindi = audioLang.equals("hi-IN", ignoreCase = true) || audioLang.equals("hi", ignoreCase = true) || audioLang.equals("hin", ignoreCase = true)
     val isEnglish = audioLang.equals("en-US", ignoreCase = true) || audioLang.startsWith("en", ignoreCase = true)
-    val preferredLang3 = if (isEnglish) "eng" else "jpn"
+    val preferredLang3 = when {
+        isHindi -> "hin"
+        isEnglish -> "eng"
+        else -> "jpn"
+    }
 
     val tracks = player.currentTracks
     for (group in tracks.groups) {
@@ -109,10 +115,10 @@ private fun applyAudioTrackSelection(player: Player?, audioLang: String): Boolea
                 val lang = format.language?.lowercase() ?: ""
                 val label = format.label?.lowercase() ?: ""
 
-                val matches = if (isEnglish) {
-                    lang == "eng" || lang == "en" || label.contains("english", ignoreCase = true) || label.contains("dub", ignoreCase = true)
-                } else {
-                    lang == "jpn" || lang == "ja" || label.contains("japanese", ignoreCase = true) || label.contains("sub", ignoreCase = true) || label.contains("original", ignoreCase = true)
+                val matches = when {
+                    isHindi -> lang == "hin" || lang == "hi" || lang.startsWith("hi") || label.contains("hindi", ignoreCase = true)
+                    isEnglish -> lang == "eng" || lang == "en" || lang.startsWith("en") || label.contains("english", ignoreCase = true) || label.contains("dub", ignoreCase = true)
+                    else -> lang == "jpn" || lang == "ja" || lang.startsWith("ja") || label.contains("japanese", ignoreCase = true) || label.contains("sub", ignoreCase = true) || label.contains("original", ignoreCase = true)
                 }
 
                 if (matches) {
@@ -151,6 +157,8 @@ fun PlayerScreen(
     posterUrl: String? = null,
     initialSeekMs: Long = 0L,
     alternativeTitle: String? = null,
+    hindiEpisodes: List<HindiEpisode>? = null,
+    hindiInitialIndex: Int = 0,
     onBackClick: () -> Unit
 ) {
     val context = LocalContext.current
@@ -207,11 +215,33 @@ fun PlayerScreen(
         }
     }
 
-    var currentEpisode by remember { mutableIntStateOf(episodeNumber) }
+    val isHindiSection = !hindiEpisodes.isNullOrEmpty()
+    var currentHindiIndex by remember { mutableIntStateOf(hindiInitialIndex.coerceIn(0, (hindiEpisodes?.size ?: 1) - 1)) }
+    var currentEpisode by remember { mutableIntStateOf(hindiEpisodes?.getOrNull(currentHindiIndex)?.number ?: episodeNumber) }
     var currentInitialSeekMs by remember { mutableLongStateOf(initialSeekMs) }
     var activeLocalFilePath by remember { mutableStateOf(localFilePath) }
-    var isOfflineMode by remember { mutableStateOf(localFilePath != null && java.io.File(localFilePath).exists()) }
-    var selectedAudioLang by remember { mutableStateOf(UserPreferences.getPreferredAudioLanguage(context)) }
+    var isOfflineMode by remember { mutableStateOf(!isHindiSection && localFilePath != null && java.io.File(localFilePath).exists()) }
+    var selectedAudioLang by remember { mutableStateOf(if (isHindiSection) "hi-IN" else UserPreferences.getPreferredAudioLanguage(context)) }
+
+    val canAdvanceNext = if (isHindiSection) {
+        currentHindiIndex + 1 < (hindiEpisodes?.size ?: 0)
+    } else {
+        true
+    }
+
+    fun advanceToNextEpisode() {
+        currentInitialSeekMs = 0L
+        if (isHindiSection && hindiEpisodes != null) {
+            if (currentHindiIndex + 1 < hindiEpisodes.size) {
+                currentHindiIndex += 1
+                currentEpisode = hindiEpisodes[currentHindiIndex].number
+                Toast.makeText(context, "Playing Episode $currentEpisode", Toast.LENGTH_SHORT).show()
+            }
+        } else {
+            currentEpisode += 1
+            Toast.makeText(context, "Playing Episode $currentEpisode", Toast.LENGTH_SHORT).show()
+        }
+    }
     var playbackPosMs by remember { mutableLongStateOf(initialSeekMs) }
     val qualityPref = remember { UserPreferences.getDefaultQuality(context) }
     val seekDuration = remember { UserPreferences.getSeekDuration(context) }
@@ -315,17 +345,24 @@ fun PlayerScreen(
                 delay(1000L)
                 autoAdvanceCountdown--
             }
-            if (showAutoAdvanceOverlay && !autoAdvanceCancelled) {
+            if (showAutoAdvanceOverlay && !autoAdvanceCancelled && canAdvanceNext) {
                 showAutoAdvanceOverlay = false
-                currentInitialSeekMs = 0L
-                currentEpisode += 1
-                Toast.makeText(context, "Playing Episode $currentEpisode", Toast.LENGTH_SHORT).show()
+                advanceToNextEpisode()
+            } else {
+                showAutoAdvanceOverlay = false
             }
         }
     }
 
     // Check offline database for this episode
-    LaunchedEffect(currentEpisode) {
+    LaunchedEffect(currentEpisode, currentHindiIndex) {
+        if (isHindiSection) {
+            isOfflineMode = false
+            activeLocalFilePath = null
+            autoAdvanceCancelled = false
+            showAutoAdvanceOverlay = false
+            return@LaunchedEffect
+        }
         if (currentEpisode != episodeNumber) {
             currentInitialSeekMs = 0L
         }
@@ -350,7 +387,7 @@ fun PlayerScreen(
     }
 
     // Coroutine to resolve stream when episode or resolveTrigger changes
-    LaunchedEffect(currentEpisode, resolveTrigger, useWebFallback, isOfflineMode) {
+    LaunchedEffect(currentEpisode, currentHindiIndex, resolveTrigger, useWebFallback, isOfflineMode) {
         if (isOfflineMode) {
             isResolving = false
             return@LaunchedEffect
@@ -362,22 +399,42 @@ fun PlayerScreen(
 
         isResolving = true
         errorMessage = null
-        val langLabel = if (selectedAudioLang == "en-US") "English Dub" else "Japanese Sub"
-        statusText = "Searching streaming servers ($langLabel)..."
 
-        val result = AnimeStreamResolver.resolve(
-            title = title,
-            episodeNumber = currentEpisode,
-            audioLanguage = selectedAudioLang,
-            alternativeTitle = alternativeTitle,
-            onStatusUpdate = { update -> statusText = update }
-        )
+        val result = if (isHindiSection && hindiEpisodes != null) {
+            val targetEp = hindiEpisodes.getOrNull(currentHindiIndex)
+            statusText = "Connecting to Hindi Dub stream servers..."
+            if (targetEp != null) {
+                HindiAnimeRepository.resolveHindiEpisodeStream(targetEp.episodeUrl)
+            } else {
+                Result.failure(Exception("Episode not found in Hindi playlist"))
+            }
+        } else {
+            val langLabel = if (selectedAudioLang == "en-US") "English Dub" else "Japanese Sub"
+            statusText = "Searching streaming servers ($langLabel)..."
+            AnimeStreamResolver.resolve(
+                title = title,
+                episodeNumber = currentEpisode,
+                audioLanguage = selectedAudioLang,
+                alternativeTitle = alternativeTitle,
+                animeId = animeId,
+                context = context,
+                onStatusUpdate = { update -> statusText = update }
+            )
+        }
 
         result.fold(
             onSuccess = { stream ->
                 resolvedStream = stream
                 isResolving = false
                 errorMessage = null
+                if (!isHindiSection && stream.isFallback && selectedAudioLang == "en-US") {
+                    selectedAudioLang = stream.audioLanguage
+                    Toast.makeText(
+                        context,
+                        "English Dub unavailable on primary server. Playing Japanese Sub (Use Web Mirror for Dub).",
+                        Toast.LENGTH_LONG
+                    ).show()
+                }
             },
             onFailure = { err ->
                 isResolving = false
@@ -454,12 +511,12 @@ fun PlayerScreen(
             val player = exoPlayer ?: break
             playbackPosMs = player.currentPosition
             val dur = player.duration
-            if (dur > 30_000L && playbackPosMs >= (dur - 15_000L) && !autoAdvanceCancelled && !showAutoAdvanceOverlay) {
+            if (dur > 30_000L && playbackPosMs >= (dur - 15_000L) && canAdvanceNext && !autoAdvanceCancelled && !showAutoAdvanceOverlay) {
                 showAutoAdvanceOverlay = true
                 autoAdvanceCountdown = 5
             }
             counter++
-            if (counter >= 5) {
+            if (counter >= 5 && !isHindiSection) {
                 counter = 0
                 val posSec = (player.currentPosition / 1000f).coerceAtLeast(0f)
                 val durSec = if (player.duration > 0) player.duration / 1000f else 1440f
@@ -629,7 +686,16 @@ fun PlayerScreen(
             val stream = resolvedStream!!
             val sourceUrl = stream.sources.first().url
             val reqReferer = stream.referer.ifBlank { "https://krussdomi.com/" }
-            val reqOrigin = if (reqReferer.contains("kaa")) "https://kaa.lt" else "https://krussdomi.com"
+            val reqOrigin = try {
+                val parsed = Uri.parse(reqReferer)
+                if (!parsed.scheme.isNullOrBlank() && !parsed.host.isNullOrBlank()) {
+                    "${parsed.scheme}://${parsed.host}"
+                } else {
+                    "https://krussdomi.com"
+                }
+            } catch (_: Exception) {
+                if (reqReferer.contains("kaa")) "https://kaa.lt" else "https://krussdomi.com"
+            }
             val httpDataSourceFactory = DefaultHttpDataSource.Factory()
                 .setUserAgent(stream.userAgent.ifBlank { "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36" })
                 .setDefaultRequestProperties(
@@ -698,41 +764,43 @@ fun PlayerScreen(
                         isBuffering = playbackState == Player.STATE_BUFFERING
                         if (playbackState == Player.STATE_ENDED) {
                             val durSec = if (this@apply.duration > 0) this@apply.duration / 1000f else 1440f
-                            if (!autoAdvanceCancelled) {
+                            if (!autoAdvanceCancelled && canAdvanceNext) {
                                 showAutoAdvanceOverlay = true
                                 autoAdvanceCountdown = 5
                             }
-                            coroutineScope.launch(Dispatchers.IO) {
-                                try {
-                                    val historyRepo = com.example.novastreammobile.di.ServiceLocator.watchHistoryRepository
-                                    val animeRepo = com.example.novastreammobile.di.ServiceLocator.animeRepository
-                                    val existing = historyRepo.getWatchHistory("$animeId-ep$currentEpisode")
-                                    historyRepo.updateProgress(
-                                        WatchHistoryEntity(
-                                            videoId = "$animeId-ep$currentEpisode",
-                                            animeId = animeId,
-                                            animeTitle = title,
-                                            episodeNumber = currentEpisode,
-                                            posterUrl = posterUrl ?: existing?.posterUrl,
-                                            progressTime = durSec,
-                                            duration = durSec,
-                                            isWatched = true,
-                                            updatedAt = System.currentTimeMillis()
-                                        )
-                                    )
-                                    val existingAnime = animeRepo.getAnime(animeId)
-                                    if (existingAnime != null) {
-                                        val newWatched = maxOf(existingAnime.watchedEpisodes, currentEpisode)
-                                        val newStatus = if (existingAnime.totalEpisodes in 1..newWatched) "completed" else "watching"
-                                        animeRepo.upsertAnime(
-                                            existingAnime.copy(
-                                                watchedEpisodes = newWatched,
-                                                status = newStatus,
+                            if (!isHindiSection) {
+                                coroutineScope.launch(Dispatchers.IO) {
+                                    try {
+                                        val historyRepo = com.example.novastreammobile.di.ServiceLocator.watchHistoryRepository
+                                        val animeRepo = com.example.novastreammobile.di.ServiceLocator.animeRepository
+                                        val existing = historyRepo.getWatchHistory("$animeId-ep$currentEpisode")
+                                        historyRepo.updateProgress(
+                                            WatchHistoryEntity(
+                                                videoId = "$animeId-ep$currentEpisode",
+                                                animeId = animeId,
+                                                animeTitle = title,
+                                                episodeNumber = currentEpisode,
+                                                posterUrl = posterUrl ?: existing?.posterUrl,
+                                                progressTime = durSec,
+                                                duration = durSec,
+                                                isWatched = true,
                                                 updatedAt = System.currentTimeMillis()
                                             )
                                         )
-                                    }
-                                } catch (_: Exception) {}
+                                        val existingAnime = animeRepo.getAnime(animeId)
+                                        if (existingAnime != null) {
+                                            val newWatched = maxOf(existingAnime.watchedEpisodes, currentEpisode)
+                                            val newStatus = if (existingAnime.totalEpisodes in 1..newWatched) "completed" else "watching"
+                                            animeRepo.upsertAnime(
+                                                existingAnime.copy(
+                                                    watchedEpisodes = newWatched,
+                                                    status = newStatus,
+                                                    updatedAt = System.currentTimeMillis()
+                                                )
+                                            )
+                                        }
+                                    } catch (_: Exception) {}
+                                }
                             }
                         }
                     }
@@ -754,46 +822,48 @@ fun PlayerScreen(
             }
             exoPlayer = player
             onDispose {
-                try {
-                    val posSec = (player.currentPosition / 1000f).coerceAtLeast(0f)
-                    val durSec = if (player.duration > 0) player.duration / 1000f else 1440f
-                    val isWatched = durSec > 0 && (posSec / durSec >= 0.80f)
-                    coroutineScope.launch(Dispatchers.IO) {
-                        try {
-                            val historyRepo = com.example.novastreammobile.di.ServiceLocator.watchHistoryRepository
-                            val animeRepo = com.example.novastreammobile.di.ServiceLocator.animeRepository
-                            val existing = historyRepo.getWatchHistory("$animeId-ep$currentEpisode")
-                            val finalWatched = isWatched || (existing?.isWatched == true)
-                            historyRepo.updateProgress(
-                                WatchHistoryEntity(
-                                    videoId = "$animeId-ep$currentEpisode",
-                                    animeId = animeId,
-                                    animeTitle = title,
-                                    episodeNumber = currentEpisode,
-                                    posterUrl = posterUrl ?: existing?.posterUrl,
-                                    progressTime = posSec,
-                                    duration = durSec,
-                                    isWatched = finalWatched,
-                                    updatedAt = System.currentTimeMillis()
-                                )
-                            )
-                            if (finalWatched) {
-                                val existingAnime = animeRepo.getAnime(animeId)
-                                if (existingAnime != null) {
-                                    val newWatched = maxOf(existingAnime.watchedEpisodes, currentEpisode)
-                                    val newStatus = if (existingAnime.totalEpisodes in 1..newWatched) "completed" else "watching"
-                                    animeRepo.upsertAnime(
-                                        existingAnime.copy(
-                                            watchedEpisodes = newWatched,
-                                            status = newStatus,
-                                            updatedAt = System.currentTimeMillis()
-                                        )
+                if (!isHindiSection) {
+                    try {
+                        val posSec = (player.currentPosition / 1000f).coerceAtLeast(0f)
+                        val durSec = if (player.duration > 0) player.duration / 1000f else 1440f
+                        val isWatched = durSec > 0 && (posSec / durSec >= 0.80f)
+                        coroutineScope.launch(Dispatchers.IO) {
+                            try {
+                                val historyRepo = com.example.novastreammobile.di.ServiceLocator.watchHistoryRepository
+                                val animeRepo = com.example.novastreammobile.di.ServiceLocator.animeRepository
+                                val existing = historyRepo.getWatchHistory("$animeId-ep$currentEpisode")
+                                val finalWatched = isWatched || (existing?.isWatched == true)
+                                historyRepo.updateProgress(
+                                    WatchHistoryEntity(
+                                        videoId = "$animeId-ep$currentEpisode",
+                                        animeId = animeId,
+                                        animeTitle = title,
+                                        episodeNumber = currentEpisode,
+                                        posterUrl = posterUrl ?: existing?.posterUrl,
+                                        progressTime = posSec,
+                                        duration = durSec,
+                                        isWatched = finalWatched,
+                                        updatedAt = System.currentTimeMillis()
                                     )
+                                )
+                                if (finalWatched) {
+                                    val existingAnime = animeRepo.getAnime(animeId)
+                                    if (existingAnime != null) {
+                                        val newWatched = maxOf(existingAnime.watchedEpisodes, currentEpisode)
+                                        val newStatus = if (existingAnime.totalEpisodes in 1..newWatched) "completed" else "watching"
+                                        animeRepo.upsertAnime(
+                                            existingAnime.copy(
+                                                watchedEpisodes = newWatched,
+                                                status = newStatus,
+                                                updatedAt = System.currentTimeMillis()
+                                            )
+                                        )
+                                    }
                                 }
-                            }
-                        } catch (_: Exception) {}
-                    }
-                } catch (_: Exception) {}
+                            } catch (_: Exception) {}
+                        }
+                    } catch (_: Exception) {}
+                }
                 player.release()
                 exoPlayer = null
                 playerTracks = null
@@ -840,24 +910,98 @@ fun PlayerScreen(
 
             // State 3: Web Fallback Mode
             useWebFallback -> {
-                val embedUrl = "https://vidsrc.pm/embed/anime?mal=$animeId&ep=$currentEpisode"
-                AndroidView(
-                    factory = { ctx ->
-                        WebView(ctx).apply {
-                            layoutParams = ViewGroup.LayoutParams(
-                                ViewGroup.LayoutParams.MATCH_PARENT,
-                                ViewGroup.LayoutParams.MATCH_PARENT
+                var embedUrl by remember(title, currentEpisode, currentHindiIndex, selectedAudioLang) { mutableStateOf<String?>(null) }
+                LaunchedEffect(useWebFallback, title, currentEpisode, currentHindiIndex, selectedAudioLang) {
+                    embedUrl = if (isHindiSection && hindiEpisodes != null) {
+                        hindiEpisodes.getOrNull(currentHindiIndex)?.episodeUrl
+                    } else {
+                        AnimeStreamResolver.getWebMirrorUrl(
+                            title = title,
+                            episodeNumber = currentEpisode,
+                            audioLanguage = selectedAudioLang,
+                            animeId = animeId,
+                            alternativeTitle = alternativeTitle
+                        )
+                    }
+                }
+                Box(modifier = Modifier.fillMaxSize().background(Color.Black)) {
+                    if (embedUrl != null) {
+                        AndroidView(
+                            factory = { ctx ->
+                                WebView(ctx).apply {
+                                    layoutParams = ViewGroup.LayoutParams(
+                                        ViewGroup.LayoutParams.MATCH_PARENT,
+                                        ViewGroup.LayoutParams.MATCH_PARENT
+                                    )
+                                    settings.javaScriptEnabled = true
+                                    settings.domStorageEnabled = true
+                                    settings.mediaPlaybackRequiresUserGesture = false
+                                    webChromeClient = WebChromeClient()
+                                    webViewClient = WebViewClient()
+                                    loadUrl(embedUrl!!, mapOf("Referer" to "https://megaplay.buzz/"))
+                                }
+                            },
+                            update = { view ->
+                                if (view.url != embedUrl) {
+                                    view.loadUrl(embedUrl!!, mapOf("Referer" to "https://megaplay.buzz/"))
+                                }
+                            },
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    } else {
+                        CircularProgressIndicator(
+                            color = CinemaAccent,
+                            modifier = Modifier.align(Alignment.Center)
+                        )
+                    }
+
+                    // Top Bar Overlay for Web Fallback Mode
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 20.dp)
+                            .align(Alignment.TopCenter),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        IconButton(
+                            onClick = onBackClick,
+                            modifier = Modifier
+                                .background(Color.Black.copy(alpha = 0.65f), CircleShape)
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                contentDescription = "Back",
+                                tint = Color.White
                             )
-                            settings.javaScriptEnabled = true
-                            settings.domStorageEnabled = true
-                            settings.mediaPlaybackRequiresUserGesture = false
-                            webChromeClient = WebChromeClient()
-                            webViewClient = WebViewClient()
-                            loadUrl(embedUrl)
                         }
-                    },
-                    modifier = Modifier.fillMaxSize()
-                )
+
+                        Button(
+                            onClick = {
+                                useWebFallback = false
+                                isResolving = true
+                                resolveTrigger++
+                            },
+                            colors = ButtonDefaults.buttonColors(containerColor = CinemaAccent),
+                            shape = RoundedCornerShape(20.dp),
+                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.PlayArrow,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp),
+                                tint = Color.White
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = "Return to Native Player",
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Color.White
+                            )
+                        }
+                    }
+                }
             }
 
             // State 4: Native ExoPlayer Playback
@@ -1120,7 +1264,11 @@ fun PlayerScreen(
                                     )
                                     Spacer(modifier = Modifier.width(6.dp))
                                     Text(
-                                        text = "• " + if (selectedAudioLang == "en-US") "Dub" else "Sub",
+                                        text = "• " + when (selectedAudioLang) {
+                                            "hi-IN" -> "Hindi"
+                                            "en-US" -> "Dub"
+                                            else -> "Sub"
+                                        },
                                         color = Color.White.copy(alpha = 0.6f),
                                         fontSize = 11.sp
                                     )
@@ -1324,7 +1472,11 @@ fun PlayerScreen(
                                     )
                                     Spacer(modifier = Modifier.width(6.dp))
                                     Text(
-                                        text = "• " + if (selectedAudioLang == "en-US") "Dub" else "Sub",
+                                        text = "• " + when (selectedAudioLang) {
+                                            "hi-IN" -> "Hindi"
+                                            "en-US" -> "Dub"
+                                            else -> "Sub"
+                                        },
                                         color = Color.White.copy(alpha = 0.6f),
                                         fontSize = 11.sp
                                     )
@@ -1737,9 +1889,7 @@ fun PlayerScreen(
                             onClick = {
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 showAutoAdvanceOverlay = false
-                                currentInitialSeekMs = 0L
-                                currentEpisode += 1
-                                Toast.makeText(context, "Playing Episode $currentEpisode", Toast.LENGTH_SHORT).show()
+                                advanceToNextEpisode()
                             },
                             interactionSource = playNextInteraction,
                             modifier = Modifier.bounceScale(playNextInteraction),
@@ -1821,7 +1971,7 @@ fun PlayerScreen(
         }
 
         AnimatedVisibility(
-            visible = isNearEpisodeEnd && !isControlsLocked,
+            visible = isNearEpisodeEnd && !isControlsLocked && canAdvanceNext,
             enter = fadeIn(),
             exit = fadeOut(),
             modifier = Modifier
@@ -1832,9 +1982,7 @@ fun PlayerScreen(
             Button(
                 onClick = {
                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    currentInitialSeekMs = 0L
-                    currentEpisode += 1
-                    Toast.makeText(context, "Playing Episode $currentEpisode", Toast.LENGTH_SHORT).show()
+                    advanceToNextEpisode()
                 },
                 interactionSource = nearEndNextInteraction,
                 modifier = Modifier.bounceScale(nearEndNextInteraction),
@@ -1843,8 +1991,13 @@ fun PlayerScreen(
                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
+                    val nextEpNum = if (isHindiSection && hindiEpisodes != null) {
+                        hindiEpisodes.getOrNull(currentHindiIndex + 1)?.number ?: (currentEpisode + 1)
+                    } else {
+                        currentEpisode + 1
+                    }
                     Text(
-                        text = "Next Ep (${currentEpisode + 1})",
+                        text = "Next Ep ($nextEpNum)",
                         fontWeight = FontWeight.Bold,
                         fontSize = 12.sp,
                         color = Color.White
@@ -2060,20 +2213,21 @@ fun PlayerScreen(
 
                     if (trackSheetTab == 0) {
                         // --- TAB 0: AUDIO TRACKS ---
-                        Text(
-                            text = "AUDIO STREAM SOURCE",
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = CinemaAccent,
-                            letterSpacing = 1.sp
-                        )
+                        if (!isHindiSection) {
+                            Text(
+                                text = "AUDIO STREAM SOURCE",
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = CinemaAccent,
+                                letterSpacing = 1.sp
+                            )
 
-                        Spacer(modifier = Modifier.height(10.dp))
+                            Spacer(modifier = Modifier.height(10.dp))
 
-                        Column(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
+                            Column(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -2145,6 +2299,11 @@ fun PlayerScreen(
                                                         resolveTrigger++
                                                     }
                                                 }
+                                            } else {
+                                                val switched = applyAudioTrackSelection(exoPlayer, "en-US")
+                                                if (!switched && resolvedStream?.isFallback == true) {
+                                                    Toast.makeText(context, "Dub unavailable on primary server. Use Web Mirror below.", Toast.LENGTH_SHORT).show()
+                                                }
                                             }
                                         },
                                     shape = RoundedCornerShape(14.dp),
@@ -2177,6 +2336,67 @@ fun PlayerScreen(
                                 }
                             }
 
+                            // Notice when Dub is unavailable on primary server
+                            if (resolvedStream?.isFallback == true || (resolvedStream?.audioLanguage == "ja-JP" && selectedAudioLang != "en-US")) {
+                                Spacer(modifier = Modifier.height(12.dp))
+                                Surface(
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = Color(0xFF261D15),
+                                    border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFFF9800).copy(alpha = 0.4f)),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Column(modifier = Modifier.padding(12.dp)) {
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            Icon(
+                                                imageVector = Icons.Default.Info,
+                                                contentDescription = null,
+                                                tint = Color(0xFFFFB74D),
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                            Spacer(modifier = Modifier.width(6.dp))
+                                            Text(
+                                                text = "English Dub Source Notice",
+                                                fontWeight = FontWeight.SemiBold,
+                                                fontSize = 12.sp,
+                                                color = Color(0xFFFFB74D)
+                                            )
+                                        }
+                                        Spacer(modifier = Modifier.height(4.dp))
+                                        Text(
+                                            text = "Primary server does not host a native Dub stream for this title. You can watch the dubbed version via the Web Mirror player.",
+                                            fontSize = 11.sp,
+                                            color = Color.White.copy(alpha = 0.75f),
+                                            lineHeight = 15.sp
+                                        )
+                                        Spacer(modifier = Modifier.height(8.dp))
+                                        Button(
+                                            onClick = {
+                                                showTrackSettingsSheet = false
+                                                useWebFallback = true
+                                            },
+                                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFE65100)),
+                                            shape = RoundedCornerShape(8.dp),
+                                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                            modifier = Modifier.align(Alignment.End)
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Default.Language,
+                                                contentDescription = null,
+                                                modifier = Modifier.size(14.dp),
+                                                tint = Color.White
+                                            )
+                                            Spacer(modifier = Modifier.width(6.dp))
+                                            Text(
+                                                text = "Switch to Web Mirror (Dub)",
+                                                fontSize = 11.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = Color.White
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
                         }
 
                         // In-Stream Audio Tracks detected by ExoPlayer
@@ -2188,11 +2408,14 @@ fun PlayerScreen(
                                         val f = group.getTrackFormat(i)
                                         val lang = f.language?.uppercase() ?: ""
                                         val langFlag = when {
+                                            lang == "HIN" || lang == "HI" || f.label?.contains("hindi", ignoreCase = true) == true -> "🇮🇳 "
+                                            lang in setOf("TAM", "TEL", "MAL", "BEN", "MAR", "KAN") -> "🇮🇳 "
                                             lang == "ENG" || lang == "EN" || f.label?.contains("english", ignoreCase = true) == true -> "🇺🇸 "
                                             lang == "JPN" || lang == "JA" || f.label?.contains("japanese", ignoreCase = true) == true -> "🇯🇵 "
                                             else -> "🎵 "
                                         }
                                         val cleanTitle = when {
+                                            lang == "HIN" || lang == "HI" || f.label?.contains("hindi", ignoreCase = true) == true -> "Hindi"
                                             lang == "ENG" || lang == "EN" || f.label?.contains("english", ignoreCase = true) == true -> "English"
                                             lang == "JPN" || lang == "JA" || f.label?.contains("japanese", ignoreCase = true) == true -> "Japanese"
                                             !f.label.isNullOrBlank() -> f.label!!

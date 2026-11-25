@@ -1,15 +1,22 @@
 package com.example.novastreammobile.data.scraper
 
+import android.content.Context
+import android.util.Base64
 import android.util.Log
+import com.example.novastreammobile.data.api.EpisodeCountResolver
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
-import org.json.JSONArray
 import org.json.JSONObject
+import java.net.URLEncoder
 import java.util.concurrent.TimeUnit
+import javax.crypto.Cipher
+import javax.crypto.Mac
+import javax.crypto.spec.IvParameterSpec
+import javax.crypto.spec.SecretKeySpec
 
 data class StreamSource(
     val url: String,
@@ -28,16 +35,29 @@ data class ResolvedStream(
     val referer: String,
     val userAgent: String,
     val serverName: String = "Cloud HD",
-    val audioLanguage: String = "ja-JP"
+    val audioLanguage: String = "ja-JP",
+    val isFallback: Boolean = false
 )
 
 object AnimeStreamResolver {
     private const val TAG = "AnimeStreamResolver"
-    private const val BASE_URL = "https://kaa.lt"
+    private const val KAA_BASE_URL = "https://kaa.lt"
+    private const val MEGAPLAY_BASE_URL = "https://megaplay.buzz"
     private const val DEFAULT_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:133.0) Gecko/20100101 Firefox/133.0"
+    private const val CHROME_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
+
+    private data class MegaPlayCryptoKeys(
+        val encKey: String,
+        val encIv: String,
+        val cdnTokenSecret: String?,
+        val cdnTokenEnabled: Boolean
+    )
+
+    @Volatile
+    private var cachedMegaPlayKeys: MegaPlayCryptoKeys? = null
 
     private val client = OkHttpClient.Builder()
-        .connectTimeout(15, TimeUnit.SECONDS)
+        .connectTimeout(12, TimeUnit.SECONDS)
         .readTimeout(15, TimeUnit.SECONDS)
         .callTimeout(20, TimeUnit.SECONDS)
         .followRedirects(true)
@@ -49,73 +69,448 @@ object AnimeStreamResolver {
         episodeNumber: Int,
         audioLanguage: String = "ja-JP",
         alternativeTitle: String? = null,
+        animeId: String? = null,
+        context: Context? = null,
         onStatusUpdate: (String) -> Unit = {}
     ): Result<ResolvedStream> = withContext(Dispatchers.IO) {
         try {
-            val audioLabel = if (audioLanguage == "en-US") "English Dub" else "Japanese Sub"
+            val isDubRequested = audioLanguage == "en-US"
+            val audioLabel = if (isDubRequested) "English Dub" else "Japanese Sub"
             onStatusUpdate("Searching anime catalog ($audioLabel)...")
-            Log.d(TAG, "Resolving anime: '$title' (alt: '$alternativeTitle'), Ep: $episodeNumber, Lang: $audioLanguage")
+            Log.d(TAG, "Resolving '$title' (alt='$alternativeTitle', id='$animeId'), Ep=$episodeNumber, Lang=$audioLanguage")
 
-            // 1. Search candidate anime slugs with intelligent ranking
-            val candidateSlugs = searchCandidateSlugs(title, alternativeTitle)
-            if (candidateSlugs.isEmpty()) {
-                return@withContext Result.failure(Exception("Anime '$title' not found in stream index"))
+            // Resolve verified (malId, anilistId) so MegaPlay always fetches the exact anime & type
+            val idHint = animeId?.toIntOrNull()
+            val verifiedIds = try {
+                EpisodeCountResolver.resolveIds(idHint, title, alternativeTitle)
+            } catch (_: Exception) {
+                com.example.novastreammobile.data.api.AniListIds(idHint, idHint, null)
             }
 
-            Log.d(TAG, "Found ${candidateSlugs.size} candidate slugs: $candidateSlugs")
+            if (isDubRequested) {
+                // 1. Primary English Dub source: MegaPlay (dedicated Dub streams for One Piece, DBZ, MHA, Naruto, etc.)
+                onStatusUpdate("Connecting to English Dub stream servers...")
+                val megaDub = resolveFromMegaPlay(
+                    malId = verifiedIds.malId ?: idHint,
+                    anilistId = verifiedIds.anilistId ?: idHint,
+                    episodeNumber = episodeNumber,
+                    streamType = "dub",
+                    isFallback = false
+                )
+                if (megaDub != null) {
+                    Log.i(TAG, "Resolved English Dub from MegaPlay for '$title' Ep $episodeNumber")
+                    return@withContext Result.success(megaDub)
+                }
 
-            // Determine language priority: preferred language first, then fallback
-            val langPriority = if (audioLanguage == "en-US") {
-                listOf("en-US", "ja-JP")
+                // 2. Secondary English Dub source: kaa.lt (strictly TV-matched slugs)
+                onStatusUpdate("Checking alternate Dub servers...")
+                val kaaDub = resolveFromKaa(
+                    title = title,
+                    alternativeTitle = alternativeTitle,
+                    episodeNumber = episodeNumber,
+                    lang = "en-US",
+                    isFallback = false,
+                    onStatusUpdate = onStatusUpdate
+                )
+                if (kaaDub != null) {
+                    return@withContext Result.success(kaaDub)
+                }
+
+                // 3. Fallback to Japanese Sub if Dub truly doesn't exist for this episode
+                onStatusUpdate("Dub unavailable. Locating Episode $episodeNumber (Japanese Sub)...")
+                val kaaSub = resolveFromKaa(
+                    title = title,
+                    alternativeTitle = alternativeTitle,
+                    episodeNumber = episodeNumber,
+                    lang = "ja-JP",
+                    isFallback = true,
+                    onStatusUpdate = onStatusUpdate
+                )
+                if (kaaSub != null) {
+                    return@withContext Result.success(kaaSub)
+                }
+
+                val megaSub = resolveFromMegaPlay(
+                    malId = verifiedIds.malId ?: idHint,
+                    anilistId = verifiedIds.anilistId ?: idHint,
+                    episodeNumber = episodeNumber,
+                    streamType = "sub",
+                    isFallback = true
+                )
+                if (megaSub != null) {
+                    return@withContext Result.success(megaSub)
+                }
             } else {
-                listOf("ja-JP", "en-US")
-            }
+                // Japanese Sub requested
+                // 1. Primary Sub source: kaa.lt (strictly TV-matched slugs)
+                val kaaSub = resolveFromKaa(
+                    title = title,
+                    alternativeTitle = alternativeTitle,
+                    episodeNumber = episodeNumber,
+                    lang = "ja-JP",
+                    isFallback = false,
+                    onStatusUpdate = onStatusUpdate
+                )
+                if (kaaSub != null) {
+                    return@withContext Result.success(kaaSub)
+                }
 
-            // 2. Iterate through candidate slugs and languages
-            for (slug in candidateSlugs) {
-                Log.d(TAG, "Evaluating candidate slug: '$slug'")
+                // 2. Secondary Sub source: MegaPlay
+                onStatusUpdate("Connecting to alternate Sub servers...")
+                val megaSub = resolveFromMegaPlay(
+                    malId = verifiedIds.malId ?: idHint,
+                    anilistId = verifiedIds.anilistId ?: idHint,
+                    episodeNumber = episodeNumber,
+                    streamType = "sub",
+                    isFallback = false
+                )
+                if (megaSub != null) {
+                    return@withContext Result.success(megaSub)
+                }
 
-                for (lang in langPriority) {
-                    val langText = if (lang == "en-US") "English Dub" else "Japanese Sub"
-                    onStatusUpdate("Locating Episode $episodeNumber ($langText)...")
+                // 3. Fallback to Dub if Sub is unavailable
+                onStatusUpdate("Sub unavailable. Checking English Dub servers...")
+                val megaDub = resolveFromMegaPlay(
+                    malId = verifiedIds.malId ?: idHint,
+                    anilistId = verifiedIds.anilistId ?: idHint,
+                    episodeNumber = episodeNumber,
+                    streamType = "dub",
+                    isFallback = true
+                )
+                if (megaDub != null) {
+                    return@withContext Result.success(megaDub)
+                }
 
-                    val episodePath = findEpisodePath(slug, episodeNumber, lang)
-                    if (episodePath == null) {
-                        Log.d(TAG, "No episode path for '$slug' ep $episodeNumber ($lang)")
-                        continue
-                    }
-
-                    onStatusUpdate("Connecting to stream servers ($langText)...")
-                    Log.d(TAG, "Querying servers for: $episodePath ($lang)")
-                    val servers = fetchServers(episodePath)
-                    if (servers.isEmpty()) {
-                        Log.d(TAG, "No servers found for $episodePath ($lang), trying alternate language/slug")
-                        continue
-                    }
-
-                    onStatusUpdate("Extracting HD video stream ($langText)...")
-                    for ((serverName, playerUrl) in servers) {
-                        Log.d(TAG, "Attempting extraction from $serverName ($playerUrl)")
-                        val extracted = extractFromPlayerUrl(playerUrl, serverName, episodePath)
-                        if (extracted != null && extracted.sources.isNotEmpty()) {
-                            Log.i(TAG, "Successfully extracted ${extracted.sources.size} stream sources from $serverName ($lang) for '$slug'")
-                            return@withContext Result.success(extracted.copy(audioLanguage = lang))
-                        }
-                    }
+                val kaaDub = resolveFromKaa(
+                    title = title,
+                    alternativeTitle = alternativeTitle,
+                    episodeNumber = episodeNumber,
+                    lang = "en-US",
+                    isFallback = true,
+                    onStatusUpdate = onStatusUpdate
+                )
+                if (kaaDub != null) {
+                    return@withContext Result.success(kaaDub)
                 }
             }
 
-            Result.failure(Exception("Could not extract playable stream from available servers"))
+            Result.failure(Exception("Could not find a playable stream for '$title' Episode $episodeNumber"))
         } catch (e: Exception) {
             Log.e(TAG, "Stream resolution failed", e)
             Result.failure(e)
         }
     }
 
+    suspend fun getWebMirrorUrl(
+        title: String,
+        episodeNumber: Int,
+        audioLanguage: String,
+        animeId: String?,
+        alternativeTitle: String? = null
+    ): String = withContext(Dispatchers.IO) {
+        val streamType = if (audioLanguage == "en-US") "dub" else "sub"
+        val idHint = animeId?.toIntOrNull()
+        val ids = try {
+            EpisodeCountResolver.resolveIds(idHint, title, alternativeTitle)
+        } catch (_: Exception) {
+            null
+        }
+        val malId = ids?.malId ?: idHint
+        if (malId != null && malId > 0) {
+            return@withContext "$MEGAPLAY_BASE_URL/stream/mal/$malId/$episodeNumber/$streamType"
+        }
+        val alId = ids?.anilistId
+        if (alId != null && alId > 0) {
+            return@withContext "$MEGAPLAY_BASE_URL/stream/ani/$alId/$episodeNumber/$streamType"
+        }
+        val encoded = URLEncoder.encode(title, "UTF-8")
+        "https://reanime.to/search?q=$encoded"
+    }
+
+    // -------------------------------------------------------------------------
+    // MegaPlay Pure-HTTP Extractor
+    // -------------------------------------------------------------------------
+
+    private fun resolveFromMegaPlay(
+        malId: Int?,
+        anilistId: Int?,
+        episodeNumber: Int,
+        streamType: String, // "dub" or "sub"
+        isFallback: Boolean
+    ): ResolvedStream? {
+        val candidateUrls = buildList {
+            if (malId != null && malId > 0) {
+                add("$MEGAPLAY_BASE_URL/stream/mal/$malId/$episodeNumber/$streamType")
+            }
+            if (anilistId != null && anilistId > 0 && anilistId != malId) {
+                add("$MEGAPLAY_BASE_URL/stream/ani/$anilistId/$episodeNumber/$streamType")
+            }
+        }
+
+        for (embedUrl in candidateUrls) {
+            val extracted = extractFromMegaPlayEmbedUrl(embedUrl, streamType, isFallback)
+            if (extracted != null) return extracted
+        }
+        return null
+    }
+
+    internal fun extractFromMegaPlayEmbedUrl(
+        embedUrl: String,
+        streamType: String,
+        isFallback: Boolean
+    ): ResolvedStream? {
+        try {
+            val htmlReq = Request.Builder()
+                .url(embedUrl)
+                .get()
+                .header("User-Agent", CHROME_UA)
+                .header("Referer", "$MEGAPLAY_BASE_URL/")
+                .build()
+
+            val html = client.newCall(htmlReq).execute().use { resp ->
+                if (!resp.isSuccessful) return@use null
+                resp.body?.string()
+            } ?: return null
+
+            if (html.contains("<title>Error - MegaPlay</title>", ignoreCase = true)) {
+                Log.d(TAG, "MegaPlay has no $streamType stream at $embedUrl")
+                return null
+            }
+
+            val dataId = Regex("""data-id="(\d+)"""").find(html)?.groupValues?.get(1)
+            if (dataId.isNullOrBlank() || dataId == "0") {
+                return null
+            }
+
+            val playerJsUrl = Regex("""src="(https://megaplay\.buzz/lib/e1-player\.min\.js[^"]*)"""")
+                .find(html)?.groupValues?.get(1)
+                ?: "$MEGAPLAY_BASE_URL/lib/e1-player.min.js"
+
+            val sourcesReq = Request.Builder()
+                .url("$MEGAPLAY_BASE_URL/stream/getSources?id=$dataId")
+                .get()
+                .header("User-Agent", CHROME_UA)
+                .header("Referer", embedUrl)
+                .header("X-Requested-With", "XMLHttpRequest")
+                .build()
+
+            val sourcesBody = client.newCall(sourcesReq).execute().use { resp ->
+                if (!resp.isSuccessful) return@use null
+                resp.body?.string()
+            } ?: return null
+
+            val root = JSONObject(sourcesBody)
+            var rawMasterUrl: String? = null
+
+            val encPayload = root.optString("enc")
+            if (encPayload.isNotBlank()) {
+                rawMasterUrl = decryptMegaPlayEnc(encPayload, playerJsUrl, forceRefresh = false)
+                    ?: decryptMegaPlayEnc(encPayload, playerJsUrl, forceRefresh = true)
+            }
+
+            if (rawMasterUrl.isNullOrBlank()) {
+                val sourcesArr = root.optJSONArray("sources")
+                if (sourcesArr != null && sourcesArr.length() > 0) {
+                    rawMasterUrl = sourcesArr.optJSONObject(0)?.optString("file")
+                }
+            }
+
+            if (rawMasterUrl.isNullOrBlank()) return null
+
+            val keys = cachedMegaPlayKeys
+            val finalUrl = appendMegaPlayQueryParams(rawMasterUrl, streamType, keys)
+
+            // Verify playlist is plain #EXTM3U and reachable
+            if (!verifyHlsPlaylist(finalUrl, "$MEGAPLAY_BASE_URL/")) {
+                Log.w(TAG, "MegaPlay M3U8 verification failed for $finalUrl")
+                return null
+            }
+
+            val subtitles = mutableListOf<SubtitleTrack>()
+            val tracks = root.optJSONArray("tracks")
+            if (tracks != null) {
+                for (i in 0 until tracks.length()) {
+                    val t = tracks.optJSONObject(i) ?: continue
+                    if (t.optString("kind") == "captions") {
+                        val file = t.optString("file")
+                        val label = t.optString("label", "English")
+                        if (file.isNotBlank()) {
+                            subtitles.add(SubtitleTrack(url = file, lang = label))
+                        }
+                    }
+                }
+            }
+
+            val audioLang = if (streamType == "dub") "en-US" else "ja-JP"
+            return ResolvedStream(
+                sources = listOf(StreamSource(url = finalUrl, quality = "1080p", isM3U8 = true)),
+                subtitles = subtitles,
+                referer = "$MEGAPLAY_BASE_URL/",
+                userAgent = CHROME_UA,
+                serverName = "MegaPlay HD",
+                audioLanguage = audioLang,
+                isFallback = isFallback
+            )
+        } catch (e: Exception) {
+            Log.w(TAG, "MegaPlay extraction failed for $embedUrl: ${e.message}")
+            return null
+        }
+    }
+
+    private fun fetchMegaPlayKeys(playerJsUrl: String, forceRefresh: Boolean): MegaPlayCryptoKeys? {
+        if (!forceRefresh && cachedMegaPlayKeys != null) {
+            return cachedMegaPlayKeys
+        }
+        return try {
+            val req = Request.Builder()
+                .url(playerJsUrl)
+                .get()
+                .header("User-Agent", CHROME_UA)
+                .header("Referer", "$MEGAPLAY_BASE_URL/")
+                .build()
+
+            val js = client.newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful) return@use null
+                resp.body?.string()
+            } ?: return cachedMegaPlayKeys
+
+            val key = Regex("""SOURCE_ENC_KEY="([^"]+)"""").find(js)?.groupValues?.get(1)
+            val iv = Regex("""SOURCE_ENC_IV="([^"]+)"""").find(js)?.groupValues?.get(1)
+            val cdnSecret = Regex("""CDN_TOKEN_SECRET="([^"]+)"""").find(js)?.groupValues?.get(1)
+            val cdnEnabled = js.contains("cdnTokenEnable:!0") || js.contains("cdnTokenEnable:true")
+
+            if (!key.isNullOrBlank() && !iv.isNullOrBlank()) {
+                val parsed = MegaPlayCryptoKeys(key, iv, cdnSecret, cdnEnabled)
+                cachedMegaPlayKeys = parsed
+                parsed
+            } else {
+                cachedMegaPlayKeys
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "Failed fetching MegaPlay keys: ${e.message}")
+            cachedMegaPlayKeys
+        }
+    }
+
+    private fun decryptMegaPlayEnc(enc: String, playerJsUrl: String, forceRefresh: Boolean): String? {
+        val keys = fetchMegaPlayKeys(playerJsUrl, forceRefresh) ?: return null
+        return try {
+            val keyBytes = ByteArray(32)
+            val rawKey = keys.encKey.toByteArray(Charsets.UTF_8)
+            System.arraycopy(rawKey, 0, keyBytes, 0, minOf(32, rawKey.size))
+
+            val ivBytes = ByteArray(16)
+            val rawIv = keys.encIv.toByteArray(Charsets.UTF_8)
+            System.arraycopy(rawIv, 0, ivBytes, 0, minOf(16, rawIv.size))
+
+            var b64 = enc.replace('-', '+').replace('_', '/')
+            val pad = b64.length % 4
+            if (pad != 0) b64 += "====".substring(pad)
+            val cipherBytes = Base64.decode(b64, Base64.DEFAULT)
+
+            val cipher = Cipher.getInstance("AES/CBC/PKCS5Padding")
+            cipher.init(Cipher.DECRYPT_MODE, SecretKeySpec(keyBytes, "AES"), IvParameterSpec(ivBytes))
+            val plain = String(cipher.doFinal(cipherBytes), Charsets.UTF_8)
+            val obj = JSONObject(plain)
+            obj.optString("file").takeIf { it.startsWith("http") }
+        } catch (e: Exception) {
+            Log.w(TAG, "MegaPlay enc decryption failed (forceRefresh=$forceRefresh): ${e.message}")
+            null
+        }
+    }
+
+    private fun appendMegaPlayQueryParams(rawUrl: String, streamType: String, keys: MegaPlayCryptoKeys?): String {
+        var url = rawUrl
+        if (!url.contains("?t=") && !url.contains("&t=") && url.contains("/master.m3u8")) {
+            val sep = if (url.contains("?")) "&" else "?"
+            url = "$url${sep}t=$streamType"
+        }
+        if (keys?.cdnTokenEnabled == true && !keys.cdnTokenSecret.isNullOrBlank()) {
+            val match = Regex("""/([a-f0-9]{32})/([a-f0-9]{32})/""", RegexOption.IGNORE_CASE).find(url)
+            if (match != null) {
+                val pathKey = "${match.groupValues[1].lowercase()}/${match.groupValues[2].lowercase()}"
+                val exp = (System.currentTimeMillis() / 1000L) + 90L
+                val msg = "$exp|$pathKey".toByteArray(Charsets.UTF_8)
+                val mac = Mac.getInstance("HmacSHA256")
+                mac.init(SecretKeySpec(keys.cdnTokenSecret.toByteArray(Charsets.UTF_8), "HmacSHA256"))
+                val sig = Base64.encodeToString(mac.doFinal(msg), Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING)
+                val msgB64 = Base64.encodeToString(msg, Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING)
+                val sep = if (url.contains("?")) "&" else "?"
+                url = "$url${sep}token=$msgB64.$sig"
+            }
+        }
+        return url
+    }
+
+    private fun verifyHlsPlaylist(url: String, referer: String): Boolean {
+        return try {
+            val req = Request.Builder()
+                .url(url)
+                .get()
+                .header("User-Agent", CHROME_UA)
+                .header("Referer", referer)
+                .build()
+            client.newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful) return false
+                val body = resp.body?.string() ?: return false
+                body.trimStart().startsWith("#EXTM3U")
+            }
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    // -------------------------------------------------------------------------
+    // KickAssAnime (kaa.lt) Scraper with Strict TV vs Movie Isolation
+    // -------------------------------------------------------------------------
+
+    private fun resolveFromKaa(
+        title: String,
+        alternativeTitle: String?,
+        episodeNumber: Int,
+        lang: String,
+        isFallback: Boolean,
+        onStatusUpdate: (String) -> Unit
+    ): ResolvedStream? {
+        val candidateSlugs = searchCandidateSlugs(title, alternativeTitle)
+        if (candidateSlugs.isEmpty()) return null
+
+        val langText = if (lang == "en-US") "English Dub" else "Japanese Sub"
+        onStatusUpdate("Locating Episode $episodeNumber ($langText)...")
+
+        for (slug in candidateSlugs) {
+            Log.d(TAG, "Evaluating kaa.lt slug '$slug' for lang=$lang (isFallback=$isFallback)")
+            val episodePath = findEpisodePath(slug, episodeNumber, lang) ?: continue
+
+            onStatusUpdate("Connecting to stream servers ($langText)...")
+            val servers = fetchServers(episodePath)
+            if (servers.isEmpty()) {
+                Log.d(TAG, "No servers found on kaa.lt for $episodePath ($lang)")
+                continue
+            }
+
+            onStatusUpdate("Extracting HD video stream ($langText)...")
+            for ((serverName, playerUrl) in servers) {
+                val extracted = extractFromPlayerUrl(playerUrl, serverName)
+                if (extracted != null && extracted.sources.isNotEmpty()) {
+                    Log.i(TAG, "Extracted ${extracted.sources.size} sources from kaa.lt $serverName ($lang) for '$slug'")
+                    return extracted.copy(audioLanguage = lang, isFallback = isFallback)
+                }
+            }
+        }
+        return null
+    }
+
     private fun searchCandidateSlugs(title: String, altTitle: String? = null): List<String> {
         val queries = buildSearchQueries(title, altTitle)
         val candidateSlugs = mutableListOf<String>()
         val seen = mutableSetOf<String>()
+
+        val lowerTitle = title.lowercase()
+        val wantMovieOrSpecial = lowerTitle.contains("movie") ||
+            lowerTitle.contains("film") ||
+            lowerTitle.contains("ova") ||
+            lowerTitle.contains("special")
 
         for (query in queries) {
             try {
@@ -125,17 +520,14 @@ object AnimeStreamResolver {
                 }.toString()
 
                 val request = Request.Builder()
-                    .url("$BASE_URL/api/fsearch")
+                    .url("$KAA_BASE_URL/api/fsearch")
                     .post(jsonBody.toRequestBody("application/json".toMediaType()))
                     .header("User-Agent", DEFAULT_UA)
-                    .header("Referer", "$BASE_URL/anime")
+                    .header("Referer", "$KAA_BASE_URL/anime")
                     .build()
 
                 client.newCall(request).execute().use { response ->
-                    if (!response.isSuccessful) {
-                        Log.w(TAG, "fsearch query '$query' returned HTTP ${response.code}")
-                        return@use
-                    }
+                    if (!response.isSuccessful) return@use
                     val body = response.body?.string() ?: return@use
                     val root = JSONObject(body)
                     val results = root.optJSONArray("result") ?: return@use
@@ -145,21 +537,48 @@ object AnimeStreamResolver {
                         items.add(results.getJSONObject(i))
                     }
 
-                    val sorted = items.sortedWith(
+                    // Filter out promos/trailers and prevent TV series searches from matching movies/OVAs/specials!
+                    val filtered = items.filter { item ->
+                        val slug = item.optString("slug").lowercase()
+                        val itemTitle = item.optString("title")
+                        val itemType = item.optString("type").lowercase()
+                        val isPromo = slug.contains("-pv") ||
+                            slug.contains("trailer") ||
+                            slug.contains("-preview") ||
+                            slug.contains("-jump-festa") ||
+                            slug.contains("teaser") ||
+                            slug.contains("recap")
+                        if (isPromo) return@filter false
+
+                        if (!wantMovieOrSpecial && itemType in setOf("movie", "ova", "special")) {
+                            return@filter false
+                        }
+
+                        // Ensure title has at least one significant word in common
+                        if (itemTitle.isNotBlank()) {
+                            EpisodeCountResolver.titlesMatch(title, altTitle, listOf(itemTitle))
+                        } else {
+                            true
+                        }
+                    }
+
+                    val sorted = filtered.sortedWith(
                         compareBy<JSONObject> { item ->
-                            val slug = item.optString("slug").lowercase()
-                            val isPromo = slug.contains("-pv-") ||
-                                    slug.contains("-preview-") ||
-                                    slug.contains("-jump-festa-") ||
-                                    slug.contains("-special-") ||
-                                    slug.contains("recap")
-                            if (isPromo) 1 else 0
-                        }.thenBy { item ->
                             val type = item.optString("type").lowercase()
                             when (type) {
                                 "tv" -> 0
-                                "movie" -> 1
-                                else -> 2
+                                "ona" -> 1
+                                "movie" -> 2
+                                else -> 3
+                            }
+                        }.thenBy { item ->
+                            val itemTitle = item.optString("title").lowercase().trim()
+                            val cleanTarget = cleanTitle(title).lowercase().trim()
+                            when {
+                                itemTitle == title.lowercase().trim() -> 0
+                                itemTitle == cleanTarget -> 1
+                                itemTitle.startsWith(cleanTarget) -> 2
+                                else -> 3
                             }
                         }
                     )
@@ -172,10 +591,10 @@ object AnimeStreamResolver {
                     }
                 }
             } catch (e: Exception) {
-                Log.w(TAG, "Search query '$query' failed: ${e.message}")
+                Log.w(TAG, "kaa.lt search query '$query' failed: ${e.message}")
             }
 
-            if (candidateSlugs.size >= 8) {
+            if (candidateSlugs.size >= 5) {
                 break
             }
         }
@@ -187,17 +606,11 @@ object AnimeStreamResolver {
 
         fun addVariations(t: String) {
             val trimmed = t.trim()
-            if (trimmed.isNotBlank()) {
-                list.add(trimmed)
-            }
+            if (trimmed.isNotBlank()) list.add(trimmed)
             val cleaned = cleanTitle(trimmed)
-            if (cleaned.isNotBlank() && cleaned != trimmed) {
-                list.add(cleaned)
-            }
+            if (cleaned.isNotBlank() && cleaned != trimmed) list.add(cleaned)
             val prefix = trimmed.split(Regex("[:\\-]")).firstOrNull()?.trim()
-            if (!prefix.isNullOrBlank() && prefix != trimmed && prefix != cleaned) {
-                list.add(prefix)
-            }
+            if (!prefix.isNullOrBlank() && prefix != trimmed && prefix != cleaned) list.add(prefix)
         }
 
         addVariations(title)
@@ -215,19 +628,16 @@ object AnimeStreamResolver {
 
     private fun queryEpisodeList(slug: String, epNum: Int, page: Int, lang: String): String? {
         try {
-            val url = "$BASE_URL/api/show/$slug/episodes?page=$page&lang=$lang"
+            val url = "$KAA_BASE_URL/api/show/$slug/episodes?page=$page&lang=$lang"
             val request = Request.Builder()
                 .url(url)
                 .get()
                 .header("User-Agent", DEFAULT_UA)
-                .header("Referer", "$BASE_URL/anime")
+                .header("Referer", "$KAA_BASE_URL/anime")
                 .build()
 
             client.newCall(request).execute().use { response ->
-                if (!response.isSuccessful) {
-                    Log.d(TAG, "queryEpisodeList for '$slug' ($lang) returned HTTP ${response.code}")
-                    return null
-                }
+                if (!response.isSuccessful) return null
                 val body = response.body?.string() ?: return null
                 val root = JSONObject(body)
                 val results = root.optJSONArray("result") ?: return null
@@ -250,19 +660,16 @@ object AnimeStreamResolver {
     private fun fetchServers(episodePath: String): List<Pair<String, String>> {
         val list = mutableListOf<Pair<String, String>>()
         try {
-            val url = "$BASE_URL/api/show/$episodePath"
+            val url = "$KAA_BASE_URL/api/show/$episodePath"
             val request = Request.Builder()
                 .url(url)
                 .get()
                 .header("User-Agent", DEFAULT_UA)
-                .header("Referer", "$BASE_URL/anime")
+                .header("Referer", "$KAA_BASE_URL/anime")
                 .build()
 
             client.newCall(request).execute().use { response ->
-                if (!response.isSuccessful) {
-                    Log.w(TAG, "fetchServers for '$episodePath' returned HTTP ${response.code}")
-                    return list
-                }
+                if (!response.isSuccessful) return list
                 val body = response.body?.string() ?: return list
                 val root = JSONObject(body)
                 val servers = root.optJSONArray("servers") ?: return list
@@ -282,24 +689,20 @@ object AnimeStreamResolver {
         return list
     }
 
-    private fun extractFromPlayerUrl(playerUrl: String, serverName: String, episodePath: String): ResolvedStream? {
+    private fun extractFromPlayerUrl(playerUrl: String, serverName: String): ResolvedStream? {
         try {
             val request = Request.Builder()
                 .url(playerUrl)
                 .get()
                 .header("User-Agent", DEFAULT_UA)
-                .header("Referer", "https://kaa.lt/")
+                .header("Referer", "$KAA_BASE_URL/")
                 .build()
 
             val html = client.newCall(request).execute().use { response ->
-                if (!response.isSuccessful) {
-                    Log.w(TAG, "extractFromPlayerUrl returned HTTP ${response.code} for $playerUrl")
-                    return null
-                }
+                if (!response.isSuccessful) return null
                 response.body?.string() ?: return null
             }
 
-            // Extract props JSON from player HTML
             val propsRegex = Regex("""props="([^"]+)"""")
             val match = propsRegex.find(html) ?: return null
             val unescaped = unescapeHtml(match.groupValues[1])
@@ -308,7 +711,6 @@ object AnimeStreamResolver {
             val sources = mutableListOf<StreamSource>()
             val subtitles = mutableListOf<SubtitleTrack>()
 
-            // 1. Video manifest
             val manifest = data.optJSONArray("manifest")
             var primaryUrl = ""
             if (manifest != null) {
@@ -332,7 +734,6 @@ object AnimeStreamResolver {
                 )
             }
 
-            // 2. Extra qualities (wrapped safely)
             try {
                 val qualities = data.optJSONArray("qualities")
                 if (qualities != null) {
@@ -354,32 +755,24 @@ object AnimeStreamResolver {
                         }
                     }
                 }
-            } catch (e: Exception) {
-                Log.w(TAG, "Qualities extraction error: ${e.message}")
-            }
+            } catch (_: Exception) {}
 
-            // 3. Subtitles
             try {
                 val subs = data.optJSONArray("subtitles")
                 if (subs != null) {
                     for (i in 0 until subs.length()) {
-                        val sObj = subs.optJSONObject(i)
-                        if (sObj != null) {
-                            val src = sObj.optString("src")
-                            val lang = sObj.optString("name", "English")
-                            if (src.isNotBlank()) {
-                                val formatted = formatVideoUrl(src)
-                                subtitles.add(SubtitleTrack(url = formatted, lang = lang))
-                            }
+                        val sObj = subs.optJSONObject(i) ?: continue
+                        val src = sObj.optString("src")
+                        val lang = sObj.optString("name", "English")
+                        if (src.isNotBlank()) {
+                            subtitles.add(SubtitleTrack(url = formatVideoUrl(src), lang = lang))
                         }
                     }
                 }
-            } catch (e: Exception) {
-                Log.w(TAG, "Subtitles extraction error: ${e.message}")
-            }
+            } catch (_: Exception) {}
 
             if (sources.isNotEmpty()) {
-                val refererUrl = if (playerUrl.contains("krussdomi")) "https://krussdomi.com/" else "https://kaa.lt/"
+                val refererUrl = if (playerUrl.contains("krussdomi")) "https://krussdomi.com/" else "$KAA_BASE_URL/"
                 return ResolvedStream(
                     sources = sources,
                     subtitles = subtitles,
@@ -412,11 +805,12 @@ object AnimeStreamResolver {
             .replace("&apos;", "'")
     }
 
-    private fun cleanTitle(title: String): String {
+    internal fun cleanTitle(title: String): String {
         return title
-            .replace(Regex("""(?i)\\b(tv|season\\s*\\d+|part\\s*\\d+|2nd\\s*season|3rd\\s*season|4th\\s*season)\\b"""), "")
-            .replace(Regex("""\\([^)]*\\)"""), "")
-            .replace(Regex("""\\[[^\\]]*\\]"""), "")
+            .replace(Regex("""(?i)\b(tv|season\s*\d+|part\s*\d+|cour\s*\d+|2nd\s*season|3rd\s*season|4th\s*season)\b"""), "")
+            .replace(Regex("""\([^)]*\)"""), "")
+            .replace(Regex("""\[[^\]]*\]"""), "")
+            .replace(Regex("""\s+"""), " ")
             .trim()
     }
 }

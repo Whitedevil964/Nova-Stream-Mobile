@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.example.novastreammobile.data.api.ApiClient
 import com.example.novastreammobile.data.api.AnimeSearchResult
 import com.example.novastreammobile.data.api.DiscoverResponse
+import com.example.novastreammobile.data.api.EpisodeCountResolver
 import com.example.novastreammobile.data.api.toAnimeSearchResult
 import com.example.novastreammobile.data.local.UserPreferences
 import kotlinx.coroutines.Dispatchers
@@ -17,6 +18,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -98,6 +100,8 @@ class DiscoverViewModel(application: Application) : AndroidViewModel(application
             if (!cachedJson.isNullOrBlank()) {
                 val cachedData = parseDiscoverJson(cachedJson)
                 if (cachedData != null && cachedData.trending.isNotEmpty()) {
+                    primeEpisodeCache(cachedData.trending)
+                    primeEpisodeCache(cachedData.popular)
                     _uiState.value = DiscoverUiState.Success(cachedData)
                 }
             }
@@ -259,6 +263,7 @@ class DiscoverViewModel(application: Application) : AndroidViewModel(application
             }
 
             val finalSorted = applySort(results, sort)
+            primeEpisodeCache(finalSorted)
             _searchResults.value = finalSorted
 
             // Save successful query to recent searches (minimum 3 chars and cleaned by prefix filter)
@@ -316,10 +321,13 @@ class DiscoverViewModel(application: Application) : AndroidViewModel(application
                       Page(page: 1, perPage: 24) {
                         media(search: ${'$'}q, genre: ${'$'}genre, status: ${'$'}status, sort: ${'$'}sort, type: ANIME, isAdult: false) {
                           id
+                          idMal
                           title { english romaji userPreferred native }
                           coverImage { large extraLarge }
                           averageScore
                           status
+                          episodes
+                          nextAiringEpisode { episode }
                           genres
                         }
                       }
@@ -344,7 +352,8 @@ class DiscoverViewModel(application: Application) : AndroidViewModel(application
                 val results = mutableListOf<AnimeSearchResult>()
                 for (i in 0 until mediaList.length()) {
                     val item = mediaList.getJSONObject(i)
-                    val id = item.optString("id")
+                    val malId = item.optInt("idMal", -1).takeIf { it > 0 }?.toString()
+                    val id = malId ?: item.optString("id")
                     val titleObj = item.optJSONObject("title")
                     val englishTitle = titleObj?.optCleanString("english")
                     val romajiTitle = titleObj?.optCleanString("romaji")
@@ -358,6 +367,8 @@ class DiscoverViewModel(application: Application) : AndroidViewModel(application
 
                     val avgScore = item.optDouble("averageScore", 0.0).takeIf { it > 0.0 }?.let { it / 10.0 }
                     val itemStatus = item.optString("status", "")
+                    val epCount = item.optInt("episodes", -1).takeIf { it > 0 }
+                        ?: item.optJSONObject("nextAiringEpisode")?.optInt("episode", -1)?.takeIf { it > 1 }?.let { it - 1 }
                     val genresArr = item.optJSONArray("genres") ?: JSONArray()
                     val genreList = mutableListOf<String>()
                     for (g in 0 until genresArr.length()) {
@@ -372,7 +383,8 @@ class DiscoverViewModel(application: Application) : AndroidViewModel(application
                             provider = "anilist",
                             score = avgScore,
                             status = itemStatus,
-                            genres = genreList
+                            genres = genreList,
+                            episodes = epCount
                         )
                     )
                 }
@@ -391,36 +403,44 @@ class DiscoverViewModel(application: Application) : AndroidViewModel(application
 
             var fetchedData: DiscoverResponse? = null
 
-            // 1. Attempt Jikan API
+            // 1. Attempt Jikan API with fast timeout so AniList takes over rapidly if Jikan stalls
             try {
-                val trendingResponse = ApiClient.api.getTopAnime(filter = "airing", limit = 10)
-                
-                val popularResponse = try {
-                    ApiClient.api.getTopAnime(filter = "bypopularity", limit = 24)
-                } catch (e: Exception) {
-                    trendingResponse
+                val trendingResponse = withTimeoutOrNull(4500L) {
+                    ApiClient.api.getTopAnime(filter = "airing", limit = 10)
                 }
 
-                val trendingList = trendingResponse.data.map { it.toAnimeSearchResult() }
-                val popularList = popularResponse.data.map { it.toAnimeSearchResult() }
+                if (trendingResponse != null) {
+                    val popularResponse = try {
+                        withTimeoutOrNull(4500L) {
+                            ApiClient.api.getTopAnime(filter = "bypopularity", limit = 24)
+                        } ?: trendingResponse
+                    } catch (e: Exception) {
+                        trendingResponse
+                    }
 
-                if (trendingList.isNotEmpty() || popularList.isNotEmpty()) {
-                    fetchedData = DiscoverResponse(
-                        trending = trendingList,
-                        popular = popularList,
-                        recent = emptyList()
-                    )
+                    val trendingList = trendingResponse.data.map { it.toAnimeSearchResult() }
+                    val popularList = popularResponse.data.map { it.toAnimeSearchResult() }
+
+                    if (trendingList.isNotEmpty() || popularList.isNotEmpty()) {
+                        fetchedData = DiscoverResponse(
+                            trending = trendingList,
+                            popular = popularList,
+                            recent = emptyList()
+                        )
+                    }
                 }
             } catch (_: Exception) {
                 // Jikan failed, will try AniList fallback
             }
 
-            // 2. Fallback to AniList GraphQL if Jikan was rate-limited or failed
+            // 2. Fallback to AniList GraphQL if Jikan was rate-limited or timed out
             if (fetchedData == null) {
                 fetchedData = fetchAniListDiscover()
             }
 
             if (fetchedData != null && (fetchedData.trending.isNotEmpty() || fetchedData.popular.isNotEmpty())) {
+                primeEpisodeCache(fetchedData.trending)
+                primeEpisodeCache(fetchedData.popular)
                 _uiState.value = DiscoverUiState.Success(fetchedData)
                 // Cache for offline resilience
                 try {
@@ -478,20 +498,26 @@ class DiscoverViewModel(application: Application) : AndroidViewModel(application
                       trending: Page(page: 1, perPage: 12) {
                         media(sort: TRENDING_DESC, type: ANIME, isAdult: false) {
                           id
+                          idMal
                           title { english romaji userPreferred native }
                           coverImage { large extraLarge }
                           averageScore
                           status
+                          episodes
+                          nextAiringEpisode { episode }
                           genres
                         }
                       }
                       popular: Page(page: 1, perPage: 24) {
                         media(sort: POPULARITY_DESC, type: ANIME, isAdult: false) {
                           id
+                          idMal
                           title { english romaji userPreferred native }
                           coverImage { large extraLarge }
                           averageScore
                           status
+                          episodes
+                          nextAiringEpisode { episode }
                           genres
                         }
                       }
@@ -518,7 +544,8 @@ class DiscoverViewModel(application: Application) : AndroidViewModel(application
                     val list = mutableListOf<AnimeSearchResult>()
                     for (i in 0 until arr.length()) {
                         val item = arr.getJSONObject(i)
-                        val id = item.optString("id")
+                        val malId = item.optInt("idMal", -1).takeIf { it > 0 }?.toString()
+                        val id = malId ?: item.optString("id")
                         val titleObj = item.optJSONObject("title")
                         val title = titleObj?.optCleanString("english")
                             ?: titleObj?.optCleanString("romaji")
@@ -530,6 +557,8 @@ class DiscoverViewModel(application: Application) : AndroidViewModel(application
                             ?: ""
                         val avgScore = item.optDouble("averageScore", 0.0).takeIf { it > 0.0 }?.let { it / 10.0 }
                         val itemStatus = item.optString("status", "")
+                        val epCount = item.optInt("episodes", -1).takeIf { it > 0 }
+                            ?: item.optJSONObject("nextAiringEpisode")?.optInt("episode", -1)?.takeIf { it > 1 }?.let { it - 1 }
                         val genresArr = item.optJSONArray("genres") ?: JSONArray()
                         val genreList = mutableListOf<String>()
                         for (g in 0 until genresArr.length()) {
@@ -544,7 +573,8 @@ class DiscoverViewModel(application: Application) : AndroidViewModel(application
                                 provider = "anilist",
                                 score = avgScore,
                                 status = itemStatus,
-                                genres = genreList
+                                genres = genreList,
+                                episodes = epCount
                             )
                         )
                     }
@@ -574,6 +604,7 @@ class DiscoverViewModel(application: Application) : AndroidViewModel(application
                 put("provider", it.provider)
                 it.score?.let { s -> put("score", s) }
                 it.status?.let { st -> put("status", st) }
+                it.episodes?.let { ep -> put("episodes", ep) }
             })
         }
         val pArr = JSONArray()
@@ -585,6 +616,7 @@ class DiscoverViewModel(application: Application) : AndroidViewModel(application
                 put("provider", it.provider)
                 it.score?.let { s -> put("score", s) }
                 it.status?.let { st -> put("status", st) }
+                it.episodes?.let { ep -> put("episodes", ep) }
             })
         }
         obj.put("trending", tArr)
@@ -606,7 +638,8 @@ class DiscoverViewModel(application: Application) : AndroidViewModel(application
                     image = item.optString("image"),
                     provider = item.optString("provider", "jikan"),
                     score = if (item.has("score")) item.optDouble("score") else null,
-                    status = item.optCleanString("status")
+                    status = item.optCleanString("status"),
+                    episodes = if (item.has("episodes")) item.optInt("episodes").takeIf { it > 0 } else null
                 ))
             }
             val pList = mutableListOf<AnimeSearchResult>()
@@ -618,13 +651,18 @@ class DiscoverViewModel(application: Application) : AndroidViewModel(application
                     image = item.optString("image"),
                     provider = item.optString("provider", "jikan"),
                     score = if (item.has("score")) item.optDouble("score") else null,
-                    status = item.optCleanString("status")
+                    status = item.optCleanString("status"),
+                    episodes = if (item.has("episodes")) item.optInt("episodes").takeIf { it > 0 } else null
                 ))
             }
             DiscoverResponse(trending = tList, popular = pList, recent = emptyList())
         } catch (_: Exception) {
             null
         }
+    }
+
+    private fun primeEpisodeCache(items: List<AnimeSearchResult>) {
+        items.forEach { EpisodeCountResolver.cacheKnownCount(it.id, it.episodes) }
     }
 
     private fun JSONObject.optCleanString(key: String): String? {

@@ -14,14 +14,17 @@ import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.Translate
+import androidx.compose.material.icons.filled.WifiOff
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.zIndex
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.material.icons.filled.WifiOff
+import androidx.compose.ui.zIndex
+import com.example.novastreammobile.data.hindi.HindiAnimeItem
+import com.example.novastreammobile.data.hindi.HindiEpisode
 import com.example.novastreammobile.data.network.NetworkMonitor
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
@@ -32,6 +35,8 @@ import com.example.novastreammobile.theme.CinemaElevated
 import com.example.novastreammobile.ui.components.AmbientBackground
 import com.example.novastreammobile.ui.detail.AnimeDetailScreen
 import com.example.novastreammobile.ui.discover.DiscoverScreen
+import com.example.novastreammobile.ui.hindi.HindiDetailScreen
+import com.example.novastreammobile.ui.hindi.HindiDubScreen
 import com.example.novastreammobile.ui.library.LibraryScreen
 import com.example.novastreammobile.ui.player.PlayerScreen
 import com.example.novastreammobile.ui.settings.SettingsScreen
@@ -49,6 +54,13 @@ sealed class AppScreen {
         val initialSeekMs: Long = 0L,
         val alternativeTitle: String? = null
     ) : AppScreen()
+    data class HindiDetail(val item: HindiAnimeItem) : AppScreen()
+    data class HindiPlayer(
+        val episodes: List<HindiEpisode>,
+        val currentIndex: Int,
+        val animeTitle: String,
+        val posterUrl: String
+    ) : AppScreen()
 }
 
 @Composable
@@ -58,8 +70,8 @@ fun MainScreen(
     val initialDeepLink = com.example.novastreammobile.MainActivity.pendingDeepLink.value
     var currentScreen by remember { mutableStateOf<AppScreen>(initialDeepLink ?: AppScreen.MainFeed) }
     var selectedItem by remember { mutableIntStateOf(0) }
-    val items = listOf("Discover", "Library", "Stats", "Settings")
-    val icons = listOf(Icons.Filled.Home, Icons.AutoMirrored.Filled.List, Icons.Filled.Star, Icons.Filled.Settings)
+    val items = listOf("Discover", "Hindi", "Library", "Stats", "Settings")
+    val icons = listOf(Icons.Filled.Home, Icons.Filled.Translate, Icons.AutoMirrored.Filled.List, Icons.Filled.Star, Icons.Filled.Settings)
 
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
@@ -68,6 +80,7 @@ fun MainScreen(
 
     // Current selected anime details for back navigation from Player
     var currentDetailAnime by remember { mutableStateOf<AppScreen.Detail?>(initialDeepLink) }
+    var currentHindiDetail by remember { mutableStateOf<AppScreen.HindiDetail?>(null) }
 
     val pendingDeepLink by com.example.novastreammobile.MainActivity.pendingDeepLink
     LaunchedEffect(pendingDeepLink) {
@@ -82,7 +95,7 @@ fun MainScreen(
     AmbientBackground {
         Box(modifier = Modifier.fillMaxSize()) {
             AnimatedVisibility(
-                visible = !isOnline && currentScreen !is AppScreen.Player,
+                visible = !isOnline && currentScreen !is AppScreen.Player && currentScreen !is AppScreen.HindiPlayer,
                 enter = slideInVertically(initialOffsetY = { -it }) + fadeIn(),
                 exit = slideOutVertically(targetOffsetY = { -it }) + fadeOut(),
                 modifier = Modifier
@@ -123,7 +136,7 @@ fun MainScreen(
                         }
                         Button(
                             onClick = {
-                                selectedItem = 1
+                                selectedItem = 2
                                 currentScreen = AppScreen.MainFeed
                             },
                             colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFF59E0B)),
@@ -176,43 +189,88 @@ fun MainScreen(
         ) { screen ->
             when (screen) {
                 is AppScreen.Detail -> {
-                    AnimeDetailScreen(
-                        animeId = screen.animeId,
-                        initialTitle = screen.title,
-                        initialPoster = screen.poster,
-                        onBackClick = { currentScreen = AppScreen.MainFeed },
-                        onPlayEpisode = { ep, resolvedTitle, romajiTitle, localPath ->
-                            currentDetailAnime = screen
-                            currentScreen = AppScreen.Player(
-                                animeId = screen.animeId,
-                                title = resolvedTitle.ifBlank { screen.title },
-                                episodeNumber = ep,
-                                localFilePath = localPath,
-                                posterUrl = screen.poster,
-                                alternativeTitle = romajiTitle
-                            )
-                        },
-                        onOpenAnime = { nextId, nextTitle, nextPoster ->
-                            val nextDetail = AppScreen.Detail(nextId, nextTitle, nextPoster)
-                            currentDetailAnime = nextDetail
-                            currentScreen = nextDetail
-                        }
-                    )
+                    key(screen.animeId) {
+                        AnimeDetailScreen(
+                            animeId = screen.animeId,
+                            initialTitle = screen.title,
+                            initialPoster = screen.poster,
+                            onBackClick = {
+                                currentDetailAnime = null
+                                currentScreen = AppScreen.MainFeed
+                            },
+                            onPlayEpisode = { ep, resolvedTitle, romajiTitle, localPath ->
+                                currentDetailAnime = screen
+                                currentScreen = AppScreen.Player(
+                                    animeId = screen.animeId,
+                                    title = resolvedTitle.ifBlank { screen.title },
+                                    episodeNumber = ep,
+                                    localFilePath = localPath,
+                                    posterUrl = screen.poster,
+                                    alternativeTitle = romajiTitle
+                                )
+                            },
+                            onOpenAnime = { nextId, nextTitle, nextPoster ->
+                                val nextDetail = AppScreen.Detail(nextId, nextTitle, nextPoster)
+                                currentDetailAnime = nextDetail
+                                currentScreen = nextDetail
+                            }
+                        )
+                    }
                 }
 
                 is AppScreen.Player -> {
-                    PlayerScreen(
-                        animeId = screen.animeId,
-                        title = screen.title,
-                        episodeNumber = screen.episodeNumber,
-                        localFilePath = screen.localFilePath,
-                        posterUrl = screen.posterUrl,
-                        initialSeekMs = screen.initialSeekMs,
-                        alternativeTitle = screen.alternativeTitle,
-                        onBackClick = {
-                            currentScreen = currentDetailAnime ?: AppScreen.MainFeed
-                        }
-                    )
+                    key(screen.animeId, screen.episodeNumber) {
+                        PlayerScreen(
+                            animeId = screen.animeId,
+                            title = screen.title,
+                            episodeNumber = screen.episodeNumber,
+                            localFilePath = screen.localFilePath,
+                            posterUrl = screen.posterUrl,
+                            initialSeekMs = screen.initialSeekMs,
+                            alternativeTitle = screen.alternativeTitle,
+                            onBackClick = {
+                                currentScreen = currentDetailAnime ?: AppScreen.MainFeed
+                            }
+                        )
+                    }
+                }
+
+                is AppScreen.HindiDetail -> {
+                    key(screen.item.id) {
+                        HindiDetailScreen(
+                            item = screen.item,
+                            onBackClick = {
+                                currentHindiDetail = null
+                                currentScreen = AppScreen.MainFeed
+                            },
+                            onPlayEpisode = { episodes, idx, animeTitle, poster ->
+                                currentHindiDetail = screen
+                                currentScreen = AppScreen.HindiPlayer(
+                                    episodes = episodes,
+                                    currentIndex = idx,
+                                    animeTitle = animeTitle,
+                                    posterUrl = poster
+                                )
+                            }
+                        )
+                    }
+                }
+
+                is AppScreen.HindiPlayer -> {
+                    val startEp = screen.episodes.getOrNull(screen.currentIndex)?.number ?: 1
+                    key(screen.animeTitle, startEp) {
+                        PlayerScreen(
+                            animeId = "hindi_${screen.animeTitle}",
+                            title = screen.animeTitle,
+                            episodeNumber = startEp,
+                            posterUrl = screen.posterUrl,
+                            hindiEpisodes = screen.episodes,
+                            hindiInitialIndex = screen.currentIndex,
+                            onBackClick = {
+                                currentScreen = currentHindiDetail ?: AppScreen.MainFeed
+                            }
+                        )
+                    }
                 }
 
                 is AppScreen.MainFeed -> {
@@ -254,7 +312,9 @@ fun MainScreen(
                                             label = {
                                                 Text(
                                                     text = item,
-                                                    fontSize = 11.sp,
+                                                    fontSize = 10.sp,
+                                                    maxLines = 1,
+                                                    softWrap = false,
                                                     fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
                                                     color = if (isSelected) Color.White else Color.White.copy(alpha = 0.45f)
                                                 )
@@ -288,13 +348,16 @@ fun MainScreen(
                                 when (tabIndex) {
                                     0 -> DiscoverScreen(
                                         onAnimeClick = { id, title, image ->
-                                            currentScreen = AppScreen.Detail(
+                                            val detail = AppScreen.Detail(
                                                 animeId = id,
                                                 title = title,
                                                 poster = image
                                             )
+                                            currentDetailAnime = detail
+                                            currentScreen = detail
                                         },
                                         onResumeEpisode = { id, title, ep, poster, seekMs ->
+                                            currentDetailAnime = null
                                             currentScreen = AppScreen.Player(
                                                 animeId = id,
                                                 title = title,
@@ -304,34 +367,45 @@ fun MainScreen(
                                             )
                                         }
                                     )
-                                    1 -> LibraryScreen(
-                                        onAnimeClick = { id, title, image ->
-                                             currentScreen = AppScreen.Detail(
-                                                 animeId = id,
-                                                 title = title,
-                                                 poster = image
-                                             )
-                                        },
-                                        onPlayOffline = { id, title, ep, path ->
-                                             currentScreen = AppScreen.Player(
-                                                 animeId = id,
-                                                 title = title,
-                                                 episodeNumber = ep,
-                                                 localFilePath = path
-                                             )
-                                        },
-                                        onPlayEpisode = { id, title, ep, poster, seekMs ->
-                                             currentScreen = AppScreen.Player(
-                                                 animeId = id,
-                                                 title = title,
-                                                 episodeNumber = ep,
-                                                 posterUrl = poster,
-                                                 initialSeekMs = seekMs
-                                             )
+                                    1 -> HindiDubScreen(
+                                        onAnimeClick = { item ->
+                                            val detail = AppScreen.HindiDetail(item)
+                                            currentHindiDetail = detail
+                                            currentScreen = detail
                                         }
                                     )
-                                    2 -> StatsScreen()
-                                    3 -> SettingsScreen()
+                                    2 -> LibraryScreen(
+                                        onAnimeClick = { id, title, image ->
+                                            val detail = AppScreen.Detail(
+                                                animeId = id,
+                                                title = title,
+                                                poster = image
+                                            )
+                                            currentDetailAnime = detail
+                                            currentScreen = detail
+                                        },
+                                        onPlayOffline = { id, title, ep, path ->
+                                            currentDetailAnime = null
+                                            currentScreen = AppScreen.Player(
+                                                animeId = id,
+                                                title = title,
+                                                episodeNumber = ep,
+                                                localFilePath = path
+                                            )
+                                        },
+                                        onPlayEpisode = { id, title, ep, poster, seekMs ->
+                                            currentDetailAnime = null
+                                            currentScreen = AppScreen.Player(
+                                                animeId = id,
+                                                title = title,
+                                                episodeNumber = ep,
+                                                posterUrl = poster,
+                                                initialSeekMs = seekMs
+                                            )
+                                        }
+                                    )
+                                    3 -> StatsScreen()
+                                    4 -> SettingsScreen()
                                 }
                             }
                         }

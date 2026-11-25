@@ -1,5 +1,6 @@
 package com.example.novastreammobile.data.scraper
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.os.Handler
 import android.os.Looper
@@ -12,6 +13,7 @@ import kotlin.coroutines.resume
 
 object HeadlessWebViewScraper {
 
+    @SuppressLint("SetJavaScriptEnabled")
     suspend fun extractVideoUrl(context: Context, episodeUrl: String): String? = suspendCancellableCoroutine { continuation ->
         Handler(Looper.getMainLooper()).post {
             val webView = WebView(context)
@@ -28,7 +30,7 @@ object HeadlessWebViewScraper {
                     request: WebResourceRequest?
                 ): WebResourceResponse? {
                     val url = request?.url?.toString() ?: return null
-                    
+
                     // Look for common video stream formats
                     if (!found && (url.contains(".m3u8") || url.contains(".mp4") || url.contains("/master.m3u8"))) {
                         found = true
@@ -45,13 +47,13 @@ object HeadlessWebViewScraper {
 
                 override fun onPageFinished(view: WebView?, url: String?) {
                     super.onPageFinished(view, url)
-                    // If not found after a certain time, we could trigger a timeout or inject JS to click play
+                    // If not found after a certain time, inject JS to extract <video> src
                     view?.evaluateJavascript(
                         "(function() { " +
-                                "var video = document.querySelector('video'); " +
-                                "if(video) return video.src; " +
-                                "return null; " +
-                                "})();"
+                            "var video = document.querySelector('video'); " +
+                            "if(video) return video.src; " +
+                            "return null; " +
+                            "})();"
                     ) { result ->
                         if (!found && result != null && result != "null" && result.startsWith("\"http")) {
                             found = true
@@ -69,7 +71,7 @@ object HeadlessWebViewScraper {
             }
 
             webView.loadUrl(episodeUrl)
-            
+
             continuation.invokeOnCancellation {
                 Handler(Looper.getMainLooper()).post {
                     webView.stopLoading()
@@ -79,4 +81,3 @@ object HeadlessWebViewScraper {
         }
     }
 }
-

@@ -51,7 +51,8 @@ data class AnimeSearchResult(
     val provider: String = "jikan",
     val score: Double? = null,
     val status: String? = null,
-    val genres: List<String> = emptyList()
+    val genres: List<String> = emptyList(),
+    val episodes: Int? = null
 )
 
 data class DiscoverResponse(
@@ -74,7 +75,8 @@ fun JikanAnime.toAnimeSearchResult(): AnimeSearchResult {
         provider = "jikan",
         score = score,
         status = status,
-        genres = genreNames
+        genres = genreNames,
+        episodes = episodes
     )
 }
 

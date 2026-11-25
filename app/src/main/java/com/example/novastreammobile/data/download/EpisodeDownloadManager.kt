@@ -136,7 +136,9 @@ object EpisodeDownloadManager {
                     val resolveResult = AnimeStreamResolver.resolve(
                         title = animeTitle,
                         episodeNumber = episodeNumber,
-                        audioLanguage = audioLanguage
+                        audioLanguage = audioLanguage,
+                        animeId = animeId,
+                        context = appContext
                     )
 
                     if (resolveResult.isFailure) {
@@ -219,12 +221,23 @@ object EpisodeDownloadManager {
         onProgress: ((Int) -> Unit)? = null,
         onComplete: ((Boolean) -> Unit)? = null
     ) = withContext(Dispatchers.IO) {
+        val origin = try {
+            val parsed = Uri.parse(referer)
+            if (!parsed.scheme.isNullOrBlank() && !parsed.host.isNullOrBlank()) {
+                "${parsed.scheme}://${parsed.host}"
+            } else {
+                "https://krussdomi.com"
+            }
+        } catch (_: Exception) {
+            "https://krussdomi.com"
+        }
+
         // Fetch root playlist
         val playlistRequest = Request.Builder()
             .url(sourceUrl)
             .header("User-Agent", userAgent)
             .header("Referer", referer)
-            .header("Origin", "https://krussdomi.com")
+            .header("Origin", origin)
             .build()
 
         val playlistContent = okHttpClient.newCall(playlistRequest).execute().use { resp ->
@@ -259,7 +272,7 @@ object EpisodeDownloadManager {
                     .url(mediaPlaylistUrl)
                     .header("User-Agent", userAgent)
                     .header("Referer", referer)
-                    .header("Origin", "https://krussdomi.com")
+                    .header("Origin", origin)
                     .build()
                 mediaPlaylistContent = okHttpClient.newCall(subReq).execute().use { resp ->
                     if (!resp.isSuccessful) throw Exception("HTTP ${resp.code} fetching sub-playlist")
@@ -309,7 +322,7 @@ object EpisodeDownloadManager {
                     .url(segUrl)
                     .header("User-Agent", userAgent)
                     .header("Referer", referer)
-                    .header("Origin", "https://krussdomi.com")
+                    .header("Origin", origin)
                     .build()
 
                 okHttpClient.newCall(segReq).execute().use { segResp ->
@@ -390,7 +403,8 @@ object EpisodeDownloadManager {
                 animeId = entity.animeId,
                 animeTitle = entity.animeTitle,
                 episodeNumber = entity.episodeNumber,
-                posterUrl = entity.posterUrl
+                posterUrl = entity.posterUrl,
+                audioLanguage = UserPreferences.getPreferredAudioLanguage(appContext)
             )
             Log.d(TAG, "Resumed download for $downloadId")
         }

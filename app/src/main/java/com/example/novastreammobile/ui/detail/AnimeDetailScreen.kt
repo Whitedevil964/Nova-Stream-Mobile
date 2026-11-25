@@ -62,7 +62,7 @@ fun AnimeDetailScreen(
     onBackClick: () -> Unit,
     onPlayEpisode: (episodeNumber: Int, title: String, alternativeTitle: String?, localFilePath: String?) -> Unit,
     onOpenAnime: ((id: String, title: String, poster: String) -> Unit)? = null,
-    viewModel: DetailViewModel = androidx.lifecycle.viewmodel.compose.viewModel()
+    viewModel: DetailViewModel = androidx.lifecycle.viewmodel.compose.viewModel(key = "detail_$animeId")
 ) {
     BackHandler {
         onBackClick()
@@ -102,16 +102,20 @@ fun AnimeDetailScreen(
         maxOf(maxH, maxD)
     }
 
-    val totalEpisodes = maxOf(
-        resolvedEpisodeCount ?: savedAnime?.totalEpisodes?.takeIf { it > 12 } ?: animeDetails?.episodes ?: 12,
-        maxHistoryOrDownloadEp
-    )
+    val currentSaved = savedAnime
+    val currentResolvedCount = resolvedEpisodeCount
+    val rawResolvedCount = currentResolvedCount ?: animeDetails?.episodes
+    val totalEpisodes = when {
+        rawResolvedCount != null && rawResolvedCount > 0 -> maxOf(rawResolvedCount, maxHistoryOrDownloadEp)
+        currentSaved != null && currentSaved.totalEpisodes > 0 -> maxOf(currentSaved.totalEpisodes, maxHistoryOrDownloadEp)
+        !isLoading -> maxOf(12, maxHistoryOrDownloadEp)
+        else -> maxHistoryOrDownloadEp // 0 while still resolving so we don't flash a fake 12
+    }
 
-    // Sync database if bookmarked anime has outdated episode count (e.g. was previously 12)
-    LaunchedEffect(totalEpisodes, savedAnime) {
-        val current = savedAnime
-        if (current != null && current.totalEpisodes < totalEpisodes) {
-            viewModel.updateAnimeTotalEpisodes(current, totalEpisodes)
+    // Sync database if bookmarked anime has outdated episode count (e.g. previously saved as 12)
+    LaunchedEffect(currentResolvedCount, totalEpisodes, currentSaved) {
+        if (currentSaved != null && currentResolvedCount != null && currentResolvedCount > 0 && currentSaved.totalEpisodes != totalEpisodes) {
+            viewModel.updateAnimeTotalEpisodes(currentSaved, totalEpisodes)
         }
     }
 
@@ -257,7 +261,8 @@ fun AnimeDetailScreen(
                                         animeId = animeId,
                                         animeTitle = displayTitle,
                                         episodeNumber = 1,
-                                        posterUrl = displayPoster
+                                        posterUrl = displayPoster,
+                                        audioLanguage = com.example.novastreammobile.data.local.UserPreferences.getPreferredAudioLanguage(context)
                                     )
                                     android.widget.Toast.makeText(context, "Downloading Ep 1 in background...", android.widget.Toast.LENGTH_SHORT).show()
                                 }
@@ -357,7 +362,7 @@ fun AnimeDetailScreen(
                             border = androidx.compose.foundation.BorderStroke(1.dp, CinemaBorder)
                         ) {
                             Text(
-                                text = "$totalEpisodes Episodes",
+                                text = if (totalEpisodes > 0) "$totalEpisodes Episodes" else "Loading...",
                                 color = Color.White.copy(alpha = 0.8f),
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.Medium,
@@ -405,7 +410,7 @@ fun AnimeDetailScreen(
                     Spacer(modifier = Modifier.height(24.dp))
 
                     Text(
-                        text = "Episodes ($totalEpisodes)",
+                        text = if (totalEpisodes > 0) "Episodes ($totalEpisodes)" else "Episodes",
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                         color = Color.White
@@ -742,7 +747,8 @@ fun AnimeDetailScreen(
                                             animeId = animeId,
                                             animeTitle = displayTitle,
                                             episodeNumber = epNum,
-                                            posterUrl = displayPoster
+                                            posterUrl = displayPoster,
+                                            audioLanguage = com.example.novastreammobile.data.local.UserPreferences.getPreferredAudioLanguage(context)
                                         )
                                         android.widget.Toast.makeText(
                                             context,
