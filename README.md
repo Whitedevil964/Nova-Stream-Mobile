@@ -14,10 +14,15 @@
 </p>
 
 <p>
-  <img src="https://img.shields.io/badge/Edition-v1.0.0%20Standalone-5E6AD2?style=for-the-badge&labelColor=0A0A0C" alt="Version v1.0.0 Standalone" />
+  <a href="https://github.com/Whitedevil964/Nova-Stream-Mobile/releases/latest">
+    <img src="https://img.shields.io/badge/Latest%20Release-v1.5.6-5E6AD2?style=for-the-badge&labelColor=0A0A0C" alt="Latest Release v1.5.6" />
+  </a>
   <img src="https://img.shields.io/badge/Android-7.0%2B%20(API%2024%E2%86%9236)-22D3EE?style=for-the-badge&labelColor=0A0A0C" alt="Android 7.0+" />
   <img src="https://img.shields.io/badge/UI-Jetpack%20Compose-7C3AED?style=for-the-badge&labelColor=0A0A0C" alt="Jetpack Compose" />
   <img src="https://img.shields.io/badge/Distribution-Closed%20Source-F59E0B?style=for-the-badge&labelColor=0A0A0C" alt="Closed Source" />
+  <a href="https://discord.gg/78gzt3HqyN">
+    <img src="https://img.shields.io/badge/Discord-Join%20Community-5865F2?style=for-the-badge&logo=discord&logoColor=white&labelColor=0A0A0C" alt="Join NovaStream Mobile Discord" />
+  </a>
 </p>
 
 </div>
@@ -119,6 +124,26 @@
 
 <br/>
 
+## Official Discord Community
+
+Join the official **NovaStream Mobile Discord** for APK release pings, direct support, bug triage, and anime hangouts:
+
+<p>
+  <a href="https://discord.gg/78gzt3HqyN">
+    <img src="https://img.shields.io/badge/Join%20Official%20Discord-discord.gg%2F78gzt3HqyN-5865F2?style=for-the-badge&logo=discord&logoColor=white&labelColor=0A0A0C" alt="Join NovaStream Mobile Discord" />
+  </a>
+</p>
+
+- **📦 APK Releases & Patch Notes**: Instant notifications when new builds drop in `#announcements` and `#patch-notes`.
+- **🐛 Structured Bug Reporting**: Report crashes or playback issues via `/bug` (with app version & device info) — confirmed fixes earn the `@Bug Hunter` role.
+- **💡 Feature Voting & Support**: Pitch ideas in `#feature-requests`, get setup/Play Protect help in `#support-help`, chat in `#hindi-dub-chat`, or share your Stats Card in `#flex-your-stats`.
+
+<br/>
+
+<img src="assets/cinema-divider.svg" width="100%" alt="" />
+
+<br/>
+
 ## Availability & Proprietary Notice
 
 > **Closed-Source Software — All Rights Reserved**
@@ -126,8 +151,9 @@
 > **NovaStream Mobile** is private, proprietary software created by [**Whitedevil964**](https://github.com/Whitedevil964).  
 > This repository serves strictly as the **public showcase, feature overview, and release announcement hub** for the application. Source code, scraping internals, and build pipelines are intentionally not open-sourced or distributed here.
 >
-> - **Current Release Milestone**: `v1.0.0 (Standalone Edition)`
-> - **Bug Reports & Feedback**: Use [GitHub Issues](https://github.com/Whitedevil964/Nova-Stream-Mobile/issues) for feature requests or UI feedback.
+> - **Latest Release**: [`v1.5.6`](https://github.com/Whitedevil964/Nova-Stream-Mobile/releases/latest)
+> - **Community & Support**: [Official Discord Server](https://discord.gg/78gzt3HqyN)
+> - **Bug Reports & Feedback**: Use `/bug` on [Discord](https://discord.gg/78gzt3HqyN) or [GitHub Issues](https://github.com/Whitedevil964/Nova-Stream-Mobile/issues) for feature requests or UI feedback.
 
 <br/>
 
