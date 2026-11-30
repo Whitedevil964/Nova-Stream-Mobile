@@ -15,7 +15,7 @@
 
 <p>
   <a href="https://github.com/Whitedevil964/Nova-Stream-Mobile/releases/latest">
-    <img src="https://img.shields.io/badge/Latest%20Release-v1.5.7-5E6AD2?style=for-the-badge&labelColor=0A0A0C" alt="Latest Release v1.5.7" />
+    <img src="https://img.shields.io/badge/Latest%20Release-v1.5.8-5E6AD2?style=for-the-badge&labelColor=0A0A0C" alt="Latest Release v1.5.8" />
   </a>
   <img src="https://img.shields.io/badge/Android-7.0%2B%20(API%2024%E2%86%9236)-22D3EE?style=for-the-badge&labelColor=0A0A0C" alt="Android 7.0+" />
   <img src="https://img.shields.io/badge/UI-Jetpack%20Compose-7C3AED?style=for-the-badge&labelColor=0A0A0C" alt="Jetpack Compose" />
@@ -151,7 +151,7 @@ Join the official **NovaStream Mobile Discord** for APK release pings, direct su
 > **NovaStream Mobile** is private, proprietary software created by [**Whitedevil964**](https://github.com/Whitedevil964).  
 > This repository serves strictly as the **public showcase, feature overview, and release announcement hub** for the application. Source code, scraping internals, and build pipelines are intentionally not open-sourced or distributed here.
 >
-> - **Latest Release**: [`v1.5.7`](https://github.com/Whitedevil964/Nova-Stream-Mobile/releases/latest)
+> - **Latest Release**: [`v1.5.8`](https://github.com/Whitedevil964/Nova-Stream-Mobile/releases/latest)
 > - **Community & Support**: [Official Discord Server](https://discord.gg/78gzt3HqyN)
 > - **Bug Reports & Feedback**: Use `/bug` on [Discord](https://discord.gg/78gzt3HqyN) or [GitHub Issues](https://github.com/Whitedevil964/Nova-Stream-Mobile/issues) for feature requests or UI feedback.
 
