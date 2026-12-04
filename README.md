@@ -15,7 +15,13 @@
 
 ## Screenshots
 
-> Add real device captures into `./screenshots/` (e.g. `01_discover.png`, `02_hindi_dub.png`, `03_player.png`, `04_library.png`, `05_settings.png`) — connect your phone via USB (`adb`) anytime to capture them automatically.
+| Discover (Vivid Prism Dark) | Hindi Dub Catalog | Anime Detail | Library & Vault |
+| :---: | :---: | :---: | :---: |
+| <img src="./screenshots/01_discover.png" width="195" alt="Discover Home"/> | <img src="./screenshots/02_hindi_dub.png" width="195" alt="Hindi Dub"/> | <img src="./screenshots/06_anime_detail.png" width="195" alt="Anime Detail"/> | <img src="./screenshots/03_library.png" width="195" alt="Library"/> |
+
+| Stats & Wrapped | Settings (Vivid Prism Dark) | Settings (Vivid Prism Light) |
+| :---: | :---: | :---: |
+| <img src="./screenshots/04_stats.png" width="210" alt="Stats & Wrapped"/> | <img src="./screenshots/05_settings.png" width="210" alt="Settings Dark"/> | <img src="./screenshots/07_settings_light_theme.png" width="210" alt="Settings Light"/> |
 
 ---
 
