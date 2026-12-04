@@ -2,7 +2,7 @@
 
 # NovaStream Mobile (`v2.0.0`)
 
-**Ad-free, open-source Android anime streaming, offline downloads, Hindi Dub, NovaStream Wrapped & cloud-synced watchlist app.**  
+**Ad-free Android anime streaming, offline downloads, Hindi Dub, NovaStream Wrapped & cloud-synced watchlist app.**  
 *Built by Zaid (`Whitedevil964`) — for anime fans, with zero paywalls or clutter.*
 
 [![Version](https://img.shields.io/badge/Version-v2.0.0-6D28D9?style=for-the-badge)](https://github.com/Whitedevil964/Nova-Stream-Mobile/releases)
