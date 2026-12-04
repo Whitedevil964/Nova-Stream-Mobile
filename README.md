@@ -54,8 +54,6 @@
 - **Zero-Server Google Drive Backup & `NOVA2:` Codes:** Google Sign-In (`appDataFolder` hidden Drive sync) + portable `NOVA2:` GZIP transfer codes + AniList & MyAnimeList sync.
 - **Report Bug to Discord (`#456`) & Community Support (`#482`):** Pre-fills app version, Android OS, device model, active theme, and recent error logs directly into a **Copy Report & Open Discord** sheet ([discord.gg/jQ2xYVj77r](https://discord.gg/jQ2xYVj77r)).
 
-> Full feature checklist & implementation map: [FEATURES_IMPLEMENTED.md](./FEATURES_IMPLEMENTED.md) · [novastream_500_features.md](./novastream_500_features.md)
-
 ---
 
 ## Building from Source
