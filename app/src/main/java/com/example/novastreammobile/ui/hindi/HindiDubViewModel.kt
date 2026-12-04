@@ -1,16 +1,27 @@
 package com.example.novastreammobile.ui.hindi
 
-import androidx.lifecycle.ViewModel
+import android.app.Application
+import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.novastreammobile.data.hindi.HindiAnimeDetail
 import com.example.novastreammobile.data.hindi.HindiAnimeItem
 import com.example.novastreammobile.data.hindi.HindiAnimeRepository
 import com.example.novastreammobile.data.hindi.HindiEpisode
+import com.example.novastreammobile.data.local.AnimeEntity
+import com.example.novastreammobile.data.local.DownloadEntity
+import com.example.novastreammobile.data.local.UserPreferences
+import com.example.novastreammobile.data.local.WatchHistoryEntity
+import com.example.novastreammobile.di.ServiceLocator
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 sealed class HindiCatalogState {
@@ -19,7 +30,21 @@ sealed class HindiCatalogState {
     data class Error(val message: String) : HindiCatalogState()
 }
 
-class HindiDubViewModel : ViewModel() {
+data class HindiContinueItem(
+    val animeId: String,
+    val title: String,
+    val episodeNumber: Int,
+    val seasonNumber: Int,
+    val posterUrl: String?,
+    val progressRatio: Float,
+    val cachedItem: HindiAnimeItem?
+)
+
+class HindiDubViewModel(application: Application) : AndroidViewModel(application) {
+    private val appContext = application.applicationContext
+    private val animeRepository = ServiceLocator.animeRepository
+    private val watchHistoryRepository = ServiceLocator.watchHistoryRepository
+
     private val _catalogState = MutableStateFlow<HindiCatalogState>(HindiCatalogState.Loading)
     val catalogState: StateFlow<HindiCatalogState> = _catalogState.asStateFlow()
 
@@ -35,6 +60,38 @@ class HindiDubViewModel : ViewModel() {
     private val _isLoadingMore = MutableStateFlow(false)
     val isLoadingMore: StateFlow<Boolean> = _isLoadingMore.asStateFlow()
 
+    val continueWatchingItems: StateFlow<List<HindiContinueItem>> = combine(
+        watchHistoryRepository.getAllHistory(),
+        animeRepository.getAllAnime()
+    ) { historyList, libraryList ->
+        val libraryMap = libraryList.associateBy { it.id }
+        historyList
+            .filter { it.animeId.startsWith("hindi_") }
+            .groupBy { it.animeId }
+            .mapNotNull { (_, items) ->
+                val latest = items.maxByOrNull { it.updatedAt } ?: return@mapNotNull null
+                val libAnime = libraryMap[latest.animeId]
+                val cachedItem = HindiAnimeRepository.decodeProviderMeta(libAnime?.provider)
+                    ?: UserPreferences.getHindiItemMeta(appContext, latest.animeId)
+                val dur = if (latest.duration > 30f) latest.duration else 1440f
+                val ratio = if (latest.isWatched) 1f else (latest.progressTime / dur).coerceIn(0.03f, 0.96f)
+                val seasonNum = Regex("""-s(\d+)-ep\d+$""").find(latest.videoId)
+                    ?.groupValues?.get(1)?.toIntOrNull() ?: 1
+                latest.updatedAt to HindiContinueItem(
+                    animeId = latest.animeId,
+                    title = latest.animeTitle.ifBlank { libAnime?.title ?: cachedItem?.title ?: "Hindi Anime" },
+                    episodeNumber = latest.episodeNumber,
+                    seasonNumber = seasonNum,
+                    posterUrl = latest.posterUrl ?: libAnime?.poster ?: cachedItem?.posterUrl,
+                    progressRatio = ratio,
+                    cachedItem = cachedItem
+                )
+            }
+            .sortedByDescending { it.first }
+            .map { it.second }
+            .take(12)
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
     private var currentPage = 1
     private var searchJob: Job? = null
 
@@ -46,15 +103,21 @@ class HindiDubViewModel : ViewModel() {
         viewModelScope.launch {
             _catalogState.value = HindiCatalogState.Loading
             currentPage = 1
+            var gotAny = false
             try {
-                val items = HindiAnimeRepository.fetchHindiCatalog(page = 1)
-                if (items.isNotEmpty()) {
-                    _catalogState.value = HindiCatalogState.Success(items = items, hasMore = true)
-                } else {
+                HindiAnimeRepository.fetchHindiCatalogProgressive(page = 1).collect { partial ->
+                    if (partial.isNotEmpty()) {
+                        gotAny = true
+                        _catalogState.value = HindiCatalogState.Success(items = partial, hasMore = true)
+                    }
+                }
+                if (!gotAny) {
                     _catalogState.value = HindiCatalogState.Error("No Hindi dubbed titles returned. Check your connection and retry.")
                 }
             } catch (e: Exception) {
-                _catalogState.value = HindiCatalogState.Error(e.message ?: "Failed loading Hindi Dub catalog")
+                if (!gotAny) {
+                    _catalogState.value = HindiCatalogState.Error(e.message ?: "Failed loading Hindi Dub catalog")
+                }
             }
         }
     }
@@ -99,12 +162,21 @@ class HindiDubViewModel : ViewModel() {
         }
 
         searchJob = viewModelScope.launch {
-            delay(350L)
+            delay(300L)
             _isSearching.value = true
+            _searchResults.value = emptyList()
             try {
-                _searchResults.value = HindiAnimeRepository.searchHindiAnime(trimmed)
+                HindiAnimeRepository.searchHindiAnimeProgressive(trimmed).collect { partial ->
+                    if (partial.isNotEmpty()) {
+                        _searchResults.value = partial
+                        // Deliver whichever site responded first immediately without holding the spinner
+                        _isSearching.value = false
+                    }
+                }
             } catch (_: Exception) {
-                _searchResults.value = emptyList()
+                if (_searchResults.value.isEmpty()) {
+                    _searchResults.value = emptyList()
+                }
             } finally {
                 _isSearching.value = false
             }
@@ -117,9 +189,20 @@ class HindiDubViewModel : ViewModel() {
         _searchResults.value = emptyList()
         _isSearching.value = false
     }
+
+    fun removeFromContinueWatching(animeId: String) {
+        viewModelScope.launch {
+            watchHistoryRepository.deleteHistoryForAnime(animeId)
+        }
+    }
 }
 
-class HindiDetailViewModel : ViewModel() {
+class HindiDetailViewModel(application: Application) : AndroidViewModel(application) {
+    private val appContext = application.applicationContext
+    private val animeRepository = ServiceLocator.animeRepository
+    private val downloadRepository = ServiceLocator.downloadRepository
+    private val watchHistoryRepository = ServiceLocator.watchHistoryRepository
+
     private val _detail = MutableStateFlow<HindiAnimeDetail?>(null)
     val detail: StateFlow<HindiAnimeDetail?> = _detail.asStateFlow()
 
@@ -138,7 +221,46 @@ class HindiDetailViewModel : ViewModel() {
     private var loadedItemId: String? = null
     private var loadJob: Job? = null
 
+    fun observeLibraryEntry(hindiId: String): Flow<AnimeEntity?> =
+        animeRepository.getAnimeFlow(hindiId)
+
+    fun observeDownloads(hindiId: String): Flow<List<DownloadEntity>> =
+        downloadRepository.getDownloadsForAnime(hindiId)
+
+    val allHistory: Flow<List<WatchHistoryEntity>> = watchHistoryRepository.getAllHistory()
+
+    fun toggleWatchlist(
+        item: HindiAnimeItem,
+        genres: List<String>,
+        totalEpisodes: Int,
+        currentlyBookmarked: Boolean
+    ) {
+        val hindiId = HindiAnimeRepository.toLibraryId(item)
+        viewModelScope.launch(Dispatchers.IO) {
+            if (currentlyBookmarked) {
+                animeRepository.deleteAnime(hindiId)
+            } else {
+                val now = System.currentTimeMillis()
+                animeRepository.upsertAnime(
+                    AnimeEntity(
+                        id = hindiId,
+                        title = item.title,
+                        provider = HindiAnimeRepository.encodeProviderMeta(item),
+                        poster = item.posterUrl,
+                        status = "plan_to_watch",
+                        totalEpisodes = totalEpisodes.coerceAtLeast(1),
+                        watchedEpisodes = 0,
+                        genres = genres.joinToString(", "),
+                        addedAt = now,
+                        updatedAt = now
+                    )
+                )
+            }
+        }
+    }
+
     fun load(item: HindiAnimeItem) {
+        UserPreferences.saveHindiItemMeta(appContext, item)
         if (loadedItemId == item.id && _detail.value != null) return
         loadJob?.cancel()
         loadedItemId = item.id
@@ -150,6 +272,7 @@ class HindiDetailViewModel : ViewModel() {
         loadJob = viewModelScope.launch {
             try {
                 val res = HindiAnimeRepository.fetchDetail(item)
+                UserPreferences.saveHindiItemMeta(appContext, res.item)
                 _detail.value = res
                 _episodes.value = res.episodes
             } catch (_: Exception) {

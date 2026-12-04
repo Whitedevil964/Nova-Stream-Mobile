@@ -1,8 +1,18 @@
+import java.util.Properties
+
 plugins {
   alias(libs.plugins.android.application)
   alias(libs.plugins.compose.compiler)
   alias(libs.plugins.kotlin.serialization)
   id("com.google.devtools.ksp")
+  id("com.google.gms.google-services")
+}
+
+val keystorePropertiesFile = rootProject.file("keystore.properties")
+val keystoreProperties = Properties().apply {
+    if (keystorePropertiesFile.exists()) {
+        keystorePropertiesFile.inputStream().use { load(it) }
+    }
 }
 
 android {
@@ -12,14 +22,28 @@ android {
         applicationId = "com.example.novastreammobile"
         minSdk = 24
         targetSdk = 36
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = 10
+        versionName = "2.0.0"
+        buildConfigField("String", "GITHUB_RELEASE_REPO", "\"Whitedevil964/Nova-Stream-Mobile\"")
+        buildConfigField("boolean", "IS_BETA", "false")
+    }
+
+    signingConfigs {
+        if (keystorePropertiesFile.exists()) {
+            create("release") {
+                storeFile = rootProject.file(keystoreProperties.getProperty("storeFile"))
+                storePassword = keystoreProperties.getProperty("storePassword")
+                keyAlias = keystoreProperties.getProperty("keyAlias")
+                keyPassword = keystoreProperties.getProperty("keyPassword")
+            }
+        }
     }
 
     buildTypes {
         release {
-            isMinifyEnabled = false
-            signingConfig = signingConfigs.getByName("debug")
+            isMinifyEnabled = true
+            isShrinkResources = true
+            signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
     }
@@ -30,7 +54,7 @@ android {
     buildFeatures {
       compose = true
       aidl = false
-      buildConfig = false
+      buildConfig = true
       shaders = false
     }
 
@@ -103,6 +127,7 @@ dependencies {
   // Media3 (ExoPlayer)
   implementation("androidx.media3:media3-exoplayer:1.3.1")
   implementation("androidx.media3:media3-exoplayer-hls:1.3.1")
+  implementation("androidx.media3:media3-datasource-okhttp:1.3.1")
   implementation("androidx.media3:media3-ui:1.3.1")
   
   // Palette
@@ -112,4 +137,11 @@ dependencies {
 
   // WorkManager for background sync and new episode notifications
   implementation("androidx.work:work-runtime-ktx:2.9.0")
+
+  // Firebase Analytics, Auth, Google Sign-In & Realtime Database
+  implementation(platform("com.google.firebase:firebase-bom:33.7.0"))
+  implementation("com.google.firebase:firebase-analytics")
+  implementation("com.google.firebase:firebase-auth")
+  implementation("com.google.firebase:firebase-database")
+  implementation("com.google.android.gms:play-services-auth:21.2.0")
 }

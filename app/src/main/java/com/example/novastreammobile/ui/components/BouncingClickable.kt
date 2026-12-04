@@ -3,7 +3,8 @@ package com.example.novastreammobile.ui.components
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.runtime.Composable
@@ -35,12 +36,15 @@ fun Modifier.bounceScale(
 }
 
 /**
- * Clickable modifier combining spring scale bounce (0.95f) and native tactile haptic feedback.
+ * Clickable modifier combining spring scale bounce (0.95f), optional long-press support,
+ * and native tactile haptic feedback.
  */
+@OptIn(ExperimentalFoundationApi::class)
 fun Modifier.bounceClick(
     scaleDown: Float = 0.95f,
     hapticFeedback: Boolean = true,
     enabled: Boolean = true,
+    onLongClick: (() -> Unit)? = null,
     onClick: () -> Unit
 ): Modifier = composed {
     val interactionSource = remember { MutableInteractionSource() }
@@ -57,10 +61,18 @@ fun Modifier.bounceClick(
 
     this
         .scale(scale)
-        .clickable(
+        .combinedClickable(
             interactionSource = interactionSource,
             indication = null,
             enabled = enabled,
+            onLongClick = onLongClick?.let { longHandler ->
+                {
+                    if (hapticFeedback) {
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    }
+                    longHandler()
+                }
+            },
             onClick = {
                 if (hapticFeedback) {
                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)

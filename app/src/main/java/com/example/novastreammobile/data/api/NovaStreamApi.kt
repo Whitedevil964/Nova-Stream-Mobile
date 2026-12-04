@@ -23,6 +23,7 @@ data class JikanAnime(
     val score: Double? = null,
     val episodes: Int? = null,
     val status: String? = null,
+    val type: String? = null,
     val genres: List<JikanGenre>? = null
 )
 
@@ -52,13 +53,17 @@ data class AnimeSearchResult(
     val score: Double? = null,
     val status: String? = null,
     val genres: List<String> = emptyList(),
-    val episodes: Int? = null
+    val episodes: Int? = null,
+    val mediaType: String? = null,
+    val airingAtEpochSec: Long? = null,
+    val nextEpisodeNum: Int? = null
 )
 
 data class DiscoverResponse(
     val trending: List<AnimeSearchResult>,
     val popular: List<AnimeSearchResult>,
-    val recent: List<AnimeSearchResult>
+    val recent: List<AnimeSearchResult>,
+    val movies: List<AnimeSearchResult> = emptyList()
 )
 
 fun JikanAnime.toAnimeSearchResult(): AnimeSearchResult {
@@ -76,7 +81,8 @@ fun JikanAnime.toAnimeSearchResult(): AnimeSearchResult {
         score = score,
         status = status,
         genres = genreNames,
-        episodes = episodes
+        episodes = episodes,
+        mediaType = type
     )
 }
 
@@ -85,12 +91,27 @@ interface NovaStreamApi {
     @GET("top/anime")
     suspend fun getTopAnime(
         @Query("filter") filter: String? = null,
+        @Query("type") type: String? = null,
         @Query("limit") limit: Int = 15
     ): JikanResponse<List<JikanAnime>>
 
     @GET("seasons/now")
     suspend fun getSeasonNow(
         @Query("limit") limit: Int = 15
+    ): JikanResponse<List<JikanAnime>>
+
+    @GET("seasons/{year}/{season}")
+    suspend fun getSeasonAnime(
+        @Path("year") year: Int,
+        @Path("season") season: String,
+        @Query("limit") limit: Int = 24
+    ): JikanResponse<List<JikanAnime>>
+
+    @GET("schedules")
+    suspend fun getSchedule(
+        @Query("filter") day: String,
+        @Query("limit") limit: Int = 25,
+        @Query("sfw") sfw: Boolean = true
     ): JikanResponse<List<JikanAnime>>
 
     @GET("anime")
@@ -100,6 +121,7 @@ interface NovaStreamApi {
         @Query("order_by") orderBy: String? = null,
         @Query("sort") sort: String? = null,
         @Query("status") status: String? = null,
+        @Query("type") type: String? = null,
         @Query("limit") limit: Int = 24
     ): JikanResponse<List<JikanAnime>>
 

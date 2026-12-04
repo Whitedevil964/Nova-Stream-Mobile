@@ -9,7 +9,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Database(
     entities = [AnimeEntity::class, WatchHistoryEntity::class, DownloadEntity::class],
-    version = 3,
+    version = 4,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -28,7 +28,7 @@ abstract class AppDatabase : RoomDatabase() {
                     AppDatabase::class.java,
                     "novastream_mobile.db"
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
                     .build()
                 INSTANCE = instance
                 instance
@@ -36,8 +36,8 @@ abstract class AppDatabase : RoomDatabase() {
         }
 
         private val MIGRATION_1_2 = object : Migration(1, 2) {
-            override fun migrate(database: SupportSQLiteDatabase) {
-                database.execSQL(
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
                     """
                     CREATE TABLE IF NOT EXISTS `episode_downloads` (
                         `id` TEXT NOT NULL,
@@ -61,15 +61,23 @@ abstract class AppDatabase : RoomDatabase() {
         }
 
         private val MIGRATION_2_3 = object : Migration(2, 3) {
-            override fun migrate(database: SupportSQLiteDatabase) {
-                database.execSQL(
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
                     "ALTER TABLE `watch_history` ADD COLUMN `animeTitle` TEXT NOT NULL DEFAULT ''"
                 )
-                database.execSQL(
+                db.execSQL(
                     "ALTER TABLE `watch_history` ADD COLUMN `episodeNumber` INTEGER NOT NULL DEFAULT 1"
                 )
-                database.execSQL(
+                db.execSQL(
                     "ALTER TABLE `watch_history` ADD COLUMN `posterUrl` TEXT"
+                )
+            }
+        }
+
+        private val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "ALTER TABLE `episode_downloads` ADD COLUMN `audioLanguage` TEXT NOT NULL DEFAULT 'ja-JP'"
                 )
             }
         }

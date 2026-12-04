@@ -30,6 +30,14 @@ class WatchHistoryRepository(private val watchHistoryDao: WatchHistoryDao) {
         watchHistoryDao.deleteHistoryItem(videoId)
     }
 
+    /** Remove all continue-watching / watch history entries for an anime. */
+    suspend fun deleteHistoryForAnime(animeId: String) = withContext(Dispatchers.IO) {
+        val cleanId = animeId.trim()
+        if (cleanId.isNotEmpty()) {
+            watchHistoryDao.deleteHistoryForAnime(cleanId, "$cleanId-%")
+        }
+    }
+
     /** Clear all watch history. */
     suspend fun clearAll() = withContext(Dispatchers.IO) {
         watchHistoryDao.clearAll()

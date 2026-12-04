@@ -41,11 +41,17 @@ interface WatchHistoryDao {
     @Query("SELECT * FROM watch_history ORDER BY updatedAt DESC")
     fun getAllHistory(): Flow<List<WatchHistoryEntity>>
 
+    @Query("SELECT * FROM watch_history")
+    suspend fun getAllHistorySnapshot(): List<WatchHistoryEntity>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun updateWatchProgress(history: WatchHistoryEntity)
 
     @Query("DELETE FROM watch_history WHERE videoId = :videoId")
     suspend fun deleteHistoryItem(videoId: String)
+
+    @Query("DELETE FROM watch_history WHERE animeId = :animeId OR videoId LIKE :videoPrefix")
+    suspend fun deleteHistoryForAnime(animeId: String, videoPrefix: String)
 
     @Query("DELETE FROM watch_history")
     suspend fun clearAll()
@@ -55,6 +61,9 @@ interface WatchHistoryDao {
 interface DownloadDao {
     @Query("SELECT * FROM episode_downloads ORDER BY downloadedAt DESC")
     fun getAllDownloads(): Flow<List<DownloadEntity>>
+
+    @Query("SELECT * FROM episode_downloads ORDER BY downloadedAt DESC")
+    suspend fun getAllDownloadsSnapshot(): List<DownloadEntity>
 
     @Query("SELECT * FROM episode_downloads WHERE id = :id")
     suspend fun getDownload(id: String): DownloadEntity?

@@ -1,28 +1,27 @@
 package com.example.novastreammobile.ui.detail
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Download
-import androidx.compose.material.icons.filled.DownloadDone
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.*
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -32,27 +31,21 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
-import com.example.novastreammobile.ui.components.bounceClick
-import com.example.novastreammobile.ui.components.bounceScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
-import com.example.novastreammobile.data.api.ApiClient
-import com.example.novastreammobile.data.api.EpisodeCountResolver
-import com.example.novastreammobile.data.api.JikanAnime
-import com.example.novastreammobile.data.download.EpisodeDownloadManager
 import com.example.novastreammobile.data.download.NovaStreamDownloadService
-import com.example.novastreammobile.data.local.AppDatabase
-import com.example.novastreammobile.data.local.WatchHistoryEntity
-import com.example.novastreammobile.theme.CinemaAccent
-import com.example.novastreammobile.theme.CinemaBorder
-import com.example.novastreammobile.theme.CinemaElevated
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-
-import androidx.activity.compose.BackHandler
+import com.example.novastreammobile.data.local.UserPreferences
+import com.example.novastreammobile.theme.NovaTheme
+import com.example.novastreammobile.ui.components.NovaPosterCard
+import com.example.novastreammobile.ui.components.NovaSectionHeader
+import com.example.novastreammobile.ui.components.NovaSegmentedTabs
+import com.example.novastreammobile.ui.components.EpisodeRowSkeleton
+import com.example.novastreammobile.ui.components.bounceClick
+import com.example.novastreammobile.ui.components.bounceScale
+import java.io.File
 
 @Composable
 fun AnimeDetailScreen(
@@ -64,11 +57,10 @@ fun AnimeDetailScreen(
     onOpenAnime: ((id: String, title: String, poster: String) -> Unit)? = null,
     viewModel: DetailViewModel = androidx.lifecycle.viewmodel.compose.viewModel(key = "detail_$animeId")
 ) {
-    BackHandler {
-        onBackClick()
-    }
+    BackHandler { onBackClick() }
 
     val context = LocalContext.current
+    val colors = NovaTheme.colors
     val haptic = LocalHapticFeedback.current
 
     val animeDetails by viewModel.animeDetails.collectAsState()
@@ -76,19 +68,22 @@ fun AnimeDetailScreen(
     val resolvedEpisodeCount by viewModel.resolvedEpisodeCount.collectAsState()
     val recommendations by viewModel.recommendations.collectAsState()
 
+    var preferredAudio by remember { mutableStateOf(UserPreferences.getPreferredAudioLanguage(context)) }
+    val spoilerFreeMode = remember { UserPreferences.getSpoilerFreeMode(context) }
+
     LaunchedEffect(animeId) {
         viewModel.loadDetails(animeId, initialTitle)
     }
 
-    val displayTitle = animeDetails?.title_english?.trim()?.takeIf { it.isNotBlank() && !it.equals("null", ignoreCase = true) } 
-        ?: animeDetails?.title?.trim()?.takeIf { it.isNotBlank() && !it.equals("null", ignoreCase = true) } 
+    val displayTitle = animeDetails?.title_english?.trim()?.takeIf { it.isNotBlank() && !it.equals("null", ignoreCase = true) }
+        ?: animeDetails?.title?.trim()?.takeIf { it.isNotBlank() && !it.equals("null", ignoreCase = true) }
         ?: initialTitle.trim().takeIf { it.isNotBlank() && !it.equals("null", ignoreCase = true) }
         ?: "Anime Details"
 
     val romajiTitle = animeDetails?.title?.trim()?.takeIf { it.isNotBlank() && !it.equals("null", ignoreCase = true) && it != displayTitle }
 
-    val displayPoster = animeDetails?.images?.jpg?.large_image_url 
-        ?: animeDetails?.images?.jpg?.image_url 
+    val displayPoster = animeDetails?.images?.jpg?.large_image_url
+        ?: animeDetails?.images?.jpg?.image_url
         ?: initialPoster
 
     val savedAnime by viewModel.getSavedAnimeFlow(animeId).collectAsState(initial = null)
@@ -109,17 +104,27 @@ fun AnimeDetailScreen(
         rawResolvedCount != null && rawResolvedCount > 0 -> maxOf(rawResolvedCount, maxHistoryOrDownloadEp)
         currentSaved != null && currentSaved.totalEpisodes > 0 -> maxOf(currentSaved.totalEpisodes, maxHistoryOrDownloadEp)
         !isLoading -> maxOf(12, maxHistoryOrDownloadEp)
-        else -> maxHistoryOrDownloadEp // 0 while still resolving so we don't flash a fake 12
+        else -> maxHistoryOrDownloadEp
     }
 
-    // Sync database if bookmarked anime has outdated episode count (e.g. previously saved as 12)
     LaunchedEffect(currentResolvedCount, totalEpisodes, currentSaved) {
         if (currentSaved != null && currentResolvedCount != null && currentResolvedCount > 0 && currentSaved.totalEpisodes != totalEpisodes) {
             viewModel.updateAnimeTotalEpisodes(currentSaved, totalEpisodes)
         }
     }
 
-    // Dynamic episode ranges for long series (> 36 episodes)
+    // Smart target episode to Resume or Start
+    val resumeEp = remember(historyList, animeId, totalEpisodes) {
+        val watchedForAnime = historyList.filter { it.animeId == animeId }
+        val inProgress = watchedForAnime.filter { !it.isWatched && it.progressTime > 10f }.maxByOrNull { it.updatedAt }
+        if (inProgress != null) {
+            inProgress.episodeNumber
+        } else {
+            val maxWatched = watchedForAnime.filter { it.isWatched }.maxOfOrNull { it.episodeNumber } ?: 0
+            if (maxWatched > 0 && maxWatched < totalEpisodes.coerceAtLeast(maxWatched)) maxWatched + 1 else 1
+        }
+    }
+
     val episodeRanges = remember(totalEpisodes) {
         if (totalEpisodes <= 36) {
             emptyList()
@@ -137,7 +142,6 @@ fun AnimeDetailScreen(
         }
     }
 
-    // Default to the range containing user's latest watched or downloaded episode
     var selectedRangeIndex by remember(episodeRanges.size) {
         val targetEp = maxHistoryOrDownloadEp.coerceAtLeast(1)
         val defaultIdx = episodeRanges.indexOfFirst { !it.isAll && targetEp in it.startEp..it.endEp }
@@ -155,333 +159,467 @@ fun AnimeDetailScreen(
 
     val ratingScore = animeDetails?.score ?: 8.5
     val synopsis = animeDetails?.synopsis ?: "No synopsis available for this title."
+    val listState = rememberLazyListState()
+    val showStickyTopBar by remember {
+        derivedStateOf { listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 220 }
+    }
+    var showMarkAllDialog by remember { mutableStateOf(false) }
+
+    val shareAnime: () -> Unit = {
+        val shareIntent = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(
+                android.content.Intent.EXTRA_TEXT,
+                "Watch $displayTitle on NovaStream Mobile!\nnovastream://anime/$animeId"
+            )
+        }
+        context.startActivity(android.content.Intent.createChooser(shareIntent, "Share Anime"))
+    }
 
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color(0xFF020203))
+            .background(colors.surface)
     ) {
         LazyColumn(
+            state = listState,
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(bottom = 32.dp)
+            contentPadding = PaddingValues(bottom = 36.dp)
         ) {
-            // Hero Header with Gradient Bleed
+            // 1. Atmospheric Backdrop + Overlapping Cinema Identity Card
             item {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(380.dp)
-                ) {
-                    AsyncImage(
-                        model = displayPoster,
-                        contentDescription = displayTitle,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize()
-                    )
-
-                    // Gradient Scrim
+                Box(modifier = Modifier.fillMaxWidth()) {
+                    // Backdrop image
                     Box(
                         modifier = Modifier
-                            .fillMaxSize()
-                            .background(
-                                Brush.verticalGradient(
-                                    colors = listOf(
-                                        Color(0x80000000),
-                                        Color.Transparent,
-                                        Color(0xFF020203)
+                            .fillMaxWidth()
+                            .height(260.dp)
+                    ) {
+                        AsyncImage(
+                            model = displayPoster,
+                            contentDescription = displayTitle,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .background(
+                                    Brush.verticalGradient(
+                                        colors = listOf(
+                                            Color(0x99000000),
+                                            Color(0x33000000),
+                                            colors.surface
+                                        )
                                     )
                                 )
-                            )
-                    )
-
-                    // Back Button
-                    IconButton(
-                        onClick = onBackClick,
-                        modifier = Modifier
-                            .statusBarsPadding()
-                            .padding(16.dp)
-                            .clip(CircleShape)
-                            .background(Color(0x80000000))
-                    ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = "Back",
-                            tint = Color.White
                         )
+
+                        // Back & Top Action Bar
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .statusBarsPadding()
+                                .padding(horizontal = 16.dp, vertical = 10.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            IconButton(
+                                onClick = onBackClick,
+                                modifier = Modifier
+                                    .clip(CircleShape)
+                                    .background(Color(0x88000000))
+                            ) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                    contentDescription = "Back",
+                                    tint = Color.White
+                                )
+                            }
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                IconButton(
+                                    onClick = {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        viewModel.toggleBookmark(
+                                            animeId = animeId,
+                                            displayTitle = displayTitle,
+                                            displayPoster = displayPoster,
+                                            isCurrentlyBookmarked = isBookmarked,
+                                            totalEpisodes = totalEpisodes
+                                        )
+                                        android.widget.Toast.makeText(
+                                            context,
+                                            if (isBookmarked) "Removed from Library" else "Saved to Watchlist",
+                                            android.widget.Toast.LENGTH_SHORT
+                                        ).show()
+                                    },
+                                    modifier = Modifier
+                                        .clip(CircleShape)
+                                        .background(Color(0x88000000))
+                                ) {
+                                    Icon(
+                                        imageVector = if (isBookmarked) Icons.Filled.BookmarkAdded else Icons.Filled.BookmarkBorder,
+                                        contentDescription = "Save to Watchlist",
+                                        tint = if (isBookmarked) colors.primary else Color.White
+                                    )
+                                }
+                                IconButton(
+                                    onClick = shareAnime,
+                                    modifier = Modifier
+                                        .clip(CircleShape)
+                                        .background(Color(0x88000000))
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.Share,
+                                        contentDescription = "Share",
+                                        tint = Color.White
+                                    )
+                                }
+                            }
+                        }
                     }
 
-                    // Floating Action Row (Bookmark + Play)
-                    Row(
+                    // Floating Stitch Cinema Identity Card overlapping backdrop
+                    Surface(
+                        shape = RoundedCornerShape(18.dp),
+                        color = colors.surfaceContainerLow,
+                        border = BorderStroke(1.dp, colors.outlineVariant),
                         modifier = Modifier
-                            .align(Alignment.BottomEnd)
-                            .padding(end = 20.dp, bottom = 12.dp),
+                            .fillMaxWidth()
+                            .padding(top = 186.dp, start = 16.dp, end = 16.dp)
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(14.dp)
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(14.dp)
+                            ) {
+                                AsyncImage(
+                                    model = displayPoster,
+                                    contentDescription = displayTitle,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier
+                                        .width(84.dp)
+                                        .height(122.dp)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .border(1.dp, colors.outlineVariant, RoundedCornerShape(10.dp))
+                                )
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Surface(
+                                        shape = RoundedCornerShape(99.dp),
+                                        color = colors.tertiaryContainer
+                                    ) {
+                                        Text(
+                                            text = animeDetails?.status ?: "Anime",
+                                            color = colors.onTertiaryContainer,
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
+                                        )
+                                    }
+                                    Text(
+                                        text = displayTitle,
+                                        fontSize = 19.sp,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        color = colors.onSurface,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis,
+                                        lineHeight = 23.sp
+                                    )
+                                    val subtitleMeta = romajiTitle ?: animeDetails?.type.orEmpty()
+                                    if (subtitleMeta.isNotEmpty()) {
+                                        Text(
+                                            text = subtitleMeta,
+                                            fontSize = 12.sp,
+                                            color = colors.onSurfaceVariant,
+                                            maxLines = 1
+                                        )
+                                    }
+                                }
+                            }
+
+                            // 3-Metric Bento Strip
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Surface(
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = colors.surfaceContainer,
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Column(
+                                        modifier = Modifier.padding(vertical = 10.dp, horizontal = 8.dp),
+                                        horizontalAlignment = Alignment.CenterHorizontally
+                                    ) {
+                                        Text(
+                                            text = "★ ${String.format(java.util.Locale.US, "%.1f", ratingScore)}",
+                                            fontSize = 14.sp,
+                                            fontWeight = FontWeight.ExtraBold,
+                                            color = colors.secondary
+                                        )
+                                        Text("Rating", fontSize = 11.sp, color = colors.onSurfaceVariant)
+                                    }
+                                }
+                                Surface(
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = colors.surfaceContainer,
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Column(
+                                        modifier = Modifier.padding(vertical = 10.dp, horizontal = 8.dp),
+                                        horizontalAlignment = Alignment.CenterHorizontally
+                                    ) {
+                                        Text(
+                                            text = if (totalEpisodes > 0) "$totalEpisodes" else "...",
+                                            fontSize = 14.sp,
+                                            fontWeight = FontWeight.ExtraBold,
+                                            color = colors.onSurface
+                                        )
+                                        Text("Episodes", fontSize = 11.sp, color = colors.onSurfaceVariant)
+                                    }
+                                }
+                                Surface(
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = colors.surfaceContainer,
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Column(
+                                        modifier = Modifier.padding(vertical = 10.dp, horizontal = 8.dp),
+                                        horizontalAlignment = Alignment.CenterHorizontally
+                                    ) {
+                                        Text(
+                                            text = "1080p",
+                                            fontSize = 14.sp,
+                                            fontWeight = FontWeight.ExtraBold,
+                                            color = colors.primary
+                                        )
+                                        Text("Quality", fontSize = 11.sp, color = colors.onSurfaceVariant)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 2. Audio Track Switcher + Primary Play / Save Action Row
+            item {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    NovaSegmentedTabs(
+                        options = listOf("Japanese (Sub)", "English (Dub)"),
+                        selectedIndex = if (preferredAudio == UserPreferences.AUDIO_DUB) 1 else 0,
+                        onSelect = { idx ->
+                            val nextLang = if (idx == 1) UserPreferences.AUDIO_DUB else UserPreferences.AUDIO_SUB
+                            preferredAudio = nextLang
+                            UserPreferences.setPreferredAudioLanguage(context, nextLang)
+                        }
+                    )
+
+                    val resumeDl = downloads.find { it.episodeNumber == resumeEp }
+                    val isResumeDownloaded = resumeDl?.status == "COMPLETED" && resumeDl.filePath != null && File(resumeDl.filePath).exists()
+                    val isResumeDownloading = resumeDl?.status == "DOWNLOADING" || resumeDl?.status == "RESOLVING"
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        val bookmarkInteraction = remember { MutableInteractionSource() }
-                        FloatingActionButton(
+                        Button(
                             onClick = {
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                viewModel.toggleBookmark(
-                                    animeId = animeId,
-                                    displayTitle = displayTitle,
-                                    displayPoster = displayPoster,
-                                    isCurrentlyBookmarked = isBookmarked,
-                                    totalEpisodes = totalEpisodes
-                                )
-                                val msg = if (isBookmarked) "Removed from Library" else "Added to Library!"
-                                android.widget.Toast.makeText(context, msg, android.widget.Toast.LENGTH_SHORT).show()
+                                val path = if (isResumeDownloaded) resumeDl?.filePath else null
+                                onPlayEpisode(resumeEp, displayTitle, romajiTitle, path)
                             },
-                            interactionSource = bookmarkInteraction,
-                            modifier = Modifier.bounceScale(bookmarkInteraction),
-                            containerColor = CinemaElevated,
-                            contentColor = if (isBookmarked) CinemaAccent else Color.White
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(48.dp),
+                            shape = RoundedCornerShape(99.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = colors.primary,
+                                contentColor = colors.onPrimary
+                            )
                         ) {
-                            Icon(
-                                imageVector = Icons.Filled.Star,
-                                contentDescription = "Bookmark",
-                                tint = if (isBookmarked) CinemaAccent else Color.White.copy(alpha = 0.6f)
+                            Icon(Icons.Filled.PlayArrow, contentDescription = null, modifier = Modifier.size(20.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = if (resumeEp > 1) "Resume Ep $resumeEp" else "Watch Episode 1",
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 14.sp
                             )
                         }
 
-                        // Download Ep 1 Button
-                        val ep1Download = downloads.find { it.episodeNumber == 1 }
-                        val isEp1Downloaded = ep1Download?.status == "COMPLETED" && (ep1Download?.filePath != null && java.io.File(ep1Download.filePath).exists())
-                        val isEp1Downloading = ep1Download?.status == "DOWNLOADING" || ep1Download?.status == "RESOLVING"
-
-                        val downloadInteraction = remember { MutableInteractionSource() }
-                        FloatingActionButton(
+                        OutlinedButton(
                             onClick = {
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                if (isEp1Downloaded) {
-                                    onPlayEpisode(1, displayTitle, romajiTitle, ep1Download?.filePath)
-                                } else if (!isEp1Downloading) {
+                                if (isResumeDownloaded) {
+                                    onPlayEpisode(resumeEp, displayTitle, romajiTitle, resumeDl?.filePath)
+                                } else if (!isResumeDownloading) {
                                     NovaStreamDownloadService.startDownload(
                                         context = context,
                                         animeId = animeId,
                                         animeTitle = displayTitle,
-                                        episodeNumber = 1,
+                                        episodeNumber = resumeEp,
                                         posterUrl = displayPoster,
-                                        audioLanguage = com.example.novastreammobile.data.local.UserPreferences.getPreferredAudioLanguage(context)
+                                        audioLanguage = preferredAudio
                                     )
-                                    android.widget.Toast.makeText(context, "Downloading Ep 1 in background...", android.widget.Toast.LENGTH_SHORT).show()
+                                    android.widget.Toast.makeText(
+                                        context,
+                                        "Downloading Ep $resumeEp in background...",
+                                        android.widget.Toast.LENGTH_SHORT
+                                    ).show()
                                 }
                             },
-                            interactionSource = downloadInteraction,
-                            modifier = Modifier.bounceScale(downloadInteraction),
-                            containerColor = if (isEp1Downloaded) Color(0xFF10B981) else CinemaElevated,
-                            contentColor = Color.White
+                            modifier = Modifier.height(48.dp),
+                            shape = RoundedCornerShape(99.dp),
+                            border = BorderStroke(1.dp, colors.outlineVariant)
                         ) {
-                            if (isEp1Downloading) {
+                            if (isResumeDownloading) {
                                 CircularProgressIndicator(
-                                    progress = { ep1Download?.progress ?: 0.1f },
-                                    modifier = Modifier.size(22.dp),
-                                    color = CinemaAccent,
-                                    strokeWidth = 2.5.dp
+                                    progress = { resumeDl?.progress ?: 0.1f },
+                                    modifier = Modifier.size(18.dp),
+                                    color = colors.primary,
+                                    strokeWidth = 2.dp
                                 )
                             } else {
                                 Icon(
-                                    imageVector = if (isEp1Downloaded) Icons.Filled.CheckCircle else Icons.Filled.Download,
-                                    contentDescription = "Download Ep 1"
+                                    imageVector = if (isResumeDownloaded) Icons.Filled.DownloadDone else Icons.Filled.Download,
+                                    contentDescription = "Download",
+                                    tint = if (isResumeDownloaded) colors.tertiary else colors.onSurface,
+                                    modifier = Modifier.size(19.dp)
                                 )
                             }
-                        }
-
-                        // Play Ep 1 Button
-                        val playEp1Interaction = remember { MutableInteractionSource() }
-                        FloatingActionButton(
-                            onClick = {
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                val path = if (isEp1Downloaded) ep1Download?.filePath else null
-                                onPlayEpisode(1, displayTitle, romajiTitle, path)
-                            },
-                            interactionSource = playEp1Interaction,
-                            modifier = Modifier.bounceScale(playEp1Interaction),
-                            containerColor = CinemaAccent,
-                            contentColor = Color.White
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 16.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Icon(Icons.Filled.PlayArrow, contentDescription = "Play")
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text("Play Ep 1", fontWeight = FontWeight.Bold)
-                            }
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = if (isResumeDownloaded) "Offline" else "Save",
+                                color = colors.onSurface,
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 13.sp
+                            )
                         }
                     }
-                }
-            }
 
-            // Anime Info Section
-            item {
-                Column(modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp)) {
-                    Text(
-                        text = displayTitle,
-                        style = MaterialTheme.typography.headlineSmall,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = Color.White
-                    )
+                    // Storyline
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(
+                            text = "Storyline",
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = colors.onSurface
+                        )
+                        var isExpanded by remember { mutableStateOf(false) }
+                        Text(
+                            text = synopsis,
+                            fontSize = 13.5.sp,
+                            lineHeight = 20.sp,
+                            color = colors.onSurfaceVariant,
+                            maxLines = if (isExpanded) Int.MAX_VALUE else 3,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.clickable { isExpanded = !isExpanded }
+                        )
+                    }
 
-                    Spacer(modifier = Modifier.height(10.dp))
+                    Spacer(modifier = Modifier.height(4.dp))
 
+                    // Episodes Header + Mark All Watched
                     Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        // Rating Badge
-                        Surface(
-                            shape = RoundedCornerShape(8.dp),
-                            color = Color(0xFFF59E0B).copy(alpha = 0.2f),
-                            border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFF59E0B).copy(alpha = 0.5f))
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                                verticalAlignment = Alignment.CenterVertically
+                        Text(
+                            text = if (totalEpisodes > 0) "Episodes ($totalEpisodes)" else "Episodes",
+                            fontSize = 17.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = colors.onSurface
+                        )
+                        if (totalEpisodes > 0) {
+                            TextButton(
+                                onClick = { showMarkAllDialog = true },
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
                             ) {
                                 Icon(
-                                    Icons.Filled.Star,
+                                    imageVector = Icons.Filled.DoneAll,
                                     contentDescription = null,
-                                    tint = Color(0xFFF59E0B),
+                                    tint = colors.primary,
                                     modifier = Modifier.size(16.dp)
                                 )
                                 Spacer(modifier = Modifier.width(4.dp))
                                 Text(
-                                    text = String.format("%.1f", ratingScore),
-                                    color = Color(0xFFF59E0B),
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 13.sp
+                                    text = "Mark All Watched",
+                                    color = colors.primary,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold
                                 )
                             }
                         }
-
-                        // Episodes count badge
-                        Surface(
-                            shape = RoundedCornerShape(8.dp),
-                            color = CinemaElevated,
-                            border = androidx.compose.foundation.BorderStroke(1.dp, CinemaBorder)
-                        ) {
-                            Text(
-                                text = if (totalEpisodes > 0) "$totalEpisodes Episodes" else "Loading...",
-                                color = Color.White.copy(alpha = 0.8f),
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Medium,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                            )
-                        }
-
-                        // Status badge
-                        Surface(
-                            shape = RoundedCornerShape(8.dp),
-                            color = CinemaElevated,
-                            border = androidx.compose.foundation.BorderStroke(1.dp, CinemaBorder)
-                        ) {
-                            Text(
-                                text = animeDetails?.status ?: "Airing",
-                                color = CinemaAccent,
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Medium,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                            )
-                        }
                     }
 
-                    Spacer(modifier = Modifier.height(16.dp))
-
-                    Text(
-                        text = "Synopsis",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = Color.White
-                    )
-
-                    Spacer(modifier = Modifier.height(6.dp))
-
-                    var isExpanded by remember { mutableStateOf(false) }
-                    Text(
-                        text = synopsis,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = Color.White.copy(alpha = 0.7f),
-                        maxLines = if (isExpanded) Int.MAX_VALUE else 3,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.clickable { isExpanded = !isExpanded }
-                    )
-
-                    Spacer(modifier = Modifier.height(24.dp))
-
-                    Text(
-                        text = if (totalEpisodes > 0) "Episodes ($totalEpisodes)" else "Episodes",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = Color.White
-                    )
-
                     if (episodeRanges.isNotEmpty()) {
-                        Spacer(modifier = Modifier.height(10.dp))
-                        LazyRow(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             items(episodeRanges.size) { idx ->
                                 val range = episodeRanges[idx]
                                 val isSelected = idx == selectedRangeIndex
                                 Surface(
-                                    shape = RoundedCornerShape(20.dp),
-                                    color = if (isSelected) CinemaAccent else CinemaElevated,
-                                    border = androidx.compose.foundation.BorderStroke(
-                                        1.dp,
-                                        if (isSelected) CinemaAccent else CinemaBorder
-                                    ),
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(20.dp))
-                                        .clickable { selectedRangeIndex = idx }
-                                        .bounceClick { selectedRangeIndex = idx }
+                                    shape = RoundedCornerShape(99.dp),
+                                    color = if (isSelected) colors.primaryContainer else colors.surfaceContainerLow,
+                                    border = BorderStroke(1.dp, if (isSelected) colors.primary else colors.outlineVariant),
+                                    modifier = Modifier.bounceClick { selectedRangeIndex = idx }
                                 ) {
                                     Text(
                                         text = range.label,
-                                        color = if (isSelected) Color.White else Color.White.copy(alpha = 0.7f),
+                                        color = if (isSelected) colors.onPrimaryContainer else colors.onSurfaceVariant,
                                         fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
                                         fontSize = 12.sp,
-                                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
+                                        modifier = Modifier.padding(horizontal = 13.dp, vertical = 6.dp)
                                     )
                                 }
                             }
                         }
                     }
-
-                    Spacer(modifier = Modifier.height(12.dp))
                 }
             }
 
-            // Episodes List (Single Line Downward Direction showing anime name & completion status)
+            // 3. Episode List
+            if (isLoading && displayedEpisodes.isEmpty()) {
+                items(4) {
+                    EpisodeRowSkeleton()
+                }
+            }
             items(displayedEpisodes.size) { index ->
                 val epNum = displayedEpisodes[index]
                 val downloadForEp = downloads.find { it.episodeNumber == epNum }
-                val isDownloaded = downloadForEp?.status == "COMPLETED" && (downloadForEp?.filePath != null && java.io.File(downloadForEp.filePath).exists())
+                val isDownloaded = downloadForEp?.status == "COMPLETED" && downloadForEp.filePath != null && File(downloadForEp.filePath).exists()
                 val isDownloading = downloadForEp?.status == "DOWNLOADING" || downloadForEp?.status == "RESOLVING"
                 val epHistory = historyList.find { it.animeId == animeId && it.episodeNumber == epNum }
                 val hasProgress = epHistory != null && epHistory.progressTime > 0 && epHistory.duration > 0
-                val progressFrac = if (hasProgress) (epHistory!!.progressTime.toFloat() / epHistory.duration.toFloat()).coerceIn(0f, 1f) else 0f
+                val progressFrac = if (hasProgress) (epHistory!!.progressTime / epHistory.duration).coerceIn(0f, 1f) else 0f
                 val isCompleted = epHistory?.isWatched == true || progressFrac >= 0.85f
 
                 Surface(
                     shape = RoundedCornerShape(14.dp),
-                    color = when {
-                        isCompleted -> Color(0x1F10B981)
-                        isDownloaded -> Color(0x1810B981)
-                        else -> CinemaElevated
-                    },
-                    border = androidx.compose.foundation.BorderStroke(
+                    color = colors.surfaceContainerLow,
+                    border = BorderStroke(
                         1.dp,
                         when {
-                            isCompleted -> Color(0xFF10B981).copy(alpha = 0.55f)
-                            isDownloaded -> Color(0xFF10B981).copy(alpha = 0.35f)
-                            else -> CinemaBorder
+                            isCompleted -> colors.tertiary.copy(alpha = 0.6f)
+                            isDownloaded -> colors.primary.copy(alpha = 0.45f)
+                            else -> colors.outlineVariant
                         }
                     ),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 20.dp, vertical = 5.dp)
+                        .padding(horizontal = 16.dp, vertical = 4.dp)
                         .bounceClick {
                             val path = if (isDownloaded) downloadForEp?.filePath else null
                             onPlayEpisode(epNum, displayTitle, romajiTitle, path)
@@ -493,195 +631,104 @@ fun AnimeDetailScreen(
                             .padding(10.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        // Thumbnail with Play Icon, Completed Badge & Progress Bar
+                        val hideThumbnailSpoiler = spoilerFreeMode && !isCompleted && !hasProgress
                         Box(
                             modifier = Modifier
-                                .width(96.dp)
-                                .height(60.dp)
+                                .width(98.dp)
+                                .height(58.dp)
                                 .clip(RoundedCornerShape(8.dp))
-                                .background(Color(0xFF14141E))
+                                .background(colors.surfaceContainer)
                         ) {
-                            AsyncImage(
-                                model = displayPoster,
-                                contentDescription = "Episode $epNum",
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier.fillMaxSize()
-                            )
-                            // Dark gradient overlay
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .background(
-                                        Brush.verticalGradient(
-                                            listOf(Color.Transparent, Color(0xCC020203))
-                                        )
-                                    )
-                            )
-
-                            // Play icon badge in center
-                            Box(
-                                modifier = Modifier
-                                    .align(Alignment.Center)
-                                    .size(28.dp)
-                                    .clip(CircleShape)
-                                    .background(Color.Black.copy(alpha = 0.7f)),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Filled.PlayArrow,
-                                    contentDescription = "Play",
-                                    tint = if (isCompleted) Color(0xFF10B981) else Color.White,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                            }
-
-                            // Top-left COMPLETED banner badge
-                            if (isCompleted) {
-                                Surface(
-                                    shape = RoundedCornerShape(bottomEnd = 7.dp),
-                                    color = Color(0xFF10B981),
-                                    modifier = Modifier.align(Alignment.TopStart)
+                            if (hideThumbnailSpoiler) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .background(colors.surfaceContainerHigh),
+                                    contentAlignment = Alignment.Center
                                 ) {
-                                    Row(
-                                        modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(2.dp)
+                                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                        Icon(
+                                            imageVector = Icons.Filled.VisibilityOff,
+                                            contentDescription = "Spoiler hidden",
+                                            tint = colors.onSurfaceVariant,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                        Spacer(modifier = Modifier.height(2.dp))
+                                        Text(
+                                            text = "EP $epNum",
+                                            fontSize = 10.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = colors.onSurfaceVariant
+                                        )
+                                    }
+                                }
+                            } else {
+                                AsyncImage(
+                                    model = displayPoster,
+                                    contentDescription = "Episode $epNum",
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .background(Color.Black.copy(alpha = 0.3f)),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(28.dp)
+                                            .clip(CircleShape)
+                                            .background(Color.Black.copy(alpha = 0.72f)),
+                                        contentAlignment = Alignment.Center
                                     ) {
                                         Icon(
-                                            imageVector = Icons.Filled.Check,
-                                            contentDescription = "Completed",
-                                            tint = Color.Black,
-                                            modifier = Modifier.size(9.dp)
-                                        )
-                                        Text(
-                                            text = "COMPLETED",
-                                            color = Color.Black,
-                                            fontSize = 7.5.sp,
-                                            fontWeight = FontWeight.Black,
-                                            letterSpacing = 0.5.sp
+                                            imageVector = Icons.Filled.PlayArrow,
+                                            contentDescription = "Play",
+                                            tint = Color.White,
+                                            modifier = Modifier.size(16.dp)
                                         )
                                     }
                                 }
                             }
-
-                            // Progress bar at bottom of thumbnail
-                            if (isCompleted) {
+                            if (isCompleted || hasProgress) {
                                 LinearProgressIndicator(
-                                    progress = { 1f },
+                                    progress = { if (isCompleted) 1f else progressFrac },
                                     modifier = Modifier
                                         .align(Alignment.BottomCenter)
                                         .fillMaxWidth()
                                         .height(3.5.dp),
-                                    color = Color(0xFF10B981),
-                                    trackColor = Color.Transparent
-                                )
-                            } else if (hasProgress) {
-                                LinearProgressIndicator(
-                                    progress = { progressFrac },
-                                    modifier = Modifier
-                                        .align(Alignment.BottomCenter)
-                                        .fillMaxWidth()
-                                        .height(3.dp),
-                                    color = CinemaAccent,
-                                    trackColor = Color.White.copy(alpha = 0.2f)
+                                    color = if (isCompleted) colors.tertiary else colors.primary,
+                                    trackColor = colors.surfaceContainerHighest
                                 )
                             }
                         }
 
-                        Spacer(modifier = Modifier.width(10.dp))
+                        Spacer(modifier = Modifier.width(12.dp))
 
-                        // Anime name and Episode number details
-                        Column(
-                            modifier = Modifier.weight(1f)
-                        ) {
+                        Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = displayTitle,
-                                style = MaterialTheme.typography.bodyMedium,
+                                text = "Episode $epNum",
+                                fontSize = 14.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = Color.White,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                                lineHeight = 18.sp
+                                color = if (isCompleted) colors.tertiary else colors.onSurface
                             )
-                            Spacer(modifier = Modifier.height(4.dp))
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                Text(
-                                    text = "Episode $epNum",
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = if (isCompleted) Color(0xFF10B981) else CinemaAccent
-                                )
-
-                                if (isCompleted) {
-                                    Surface(
-                                        shape = RoundedCornerShape(4.dp),
-                                        color = Color(0xFF10B981).copy(alpha = 0.2f),
-                                        border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF10B981).copy(alpha = 0.5f))
-                                    ) {
-                                        Row(
-                                            modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(2.dp)
-                                        ) {
-                                            Icon(
-                                                imageVector = Icons.Filled.Check,
-                                                contentDescription = null,
-                                                tint = Color(0xFF10B981),
-                                                modifier = Modifier.size(10.dp)
-                                            )
-                                            Text(
-                                                text = "Watched",
-                                                fontSize = 10.5.sp,
-                                                fontWeight = FontWeight.Bold,
-                                                color = Color(0xFF10B981)
-                                            )
-                                        }
-                                    }
-                                } else {
-                                    Text(
-                                        text = "•",
-                                        fontSize = 11.sp,
-                                        color = Color.White.copy(alpha = 0.4f)
-                                    )
-
-                                    Text(
-                                        text = if (isDownloaded) "Offline Ready" else "Sub | Dub",
-                                        fontSize = 11.5.sp,
-                                        fontWeight = if (isDownloaded) FontWeight.Medium else FontWeight.Normal,
-                                        color = if (isDownloaded) Color(0xFF10B981) else Color.White.copy(alpha = 0.6f),
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-
-                                if (isCompleted && isDownloaded) {
-                                    Text(
-                                        text = "•",
-                                        fontSize = 11.sp,
-                                        color = Color.White.copy(alpha = 0.4f)
-                                    )
-                                    Text(
-                                        text = "Offline",
-                                        fontSize = 11.sp,
-                                        fontWeight = FontWeight.Medium,
-                                        color = Color(0xFF10B981),
-                                        maxLines = 1
-                                    )
-                                }
+                            Spacer(modifier = Modifier.height(2.dp))
+                            val metaLabel = buildString {
+                                append(if (preferredAudio == UserPreferences.AUDIO_DUB) "English Dub" else "Japanese Sub")
+                                if (isCompleted) append(" · Watched")
+                                if (isDownloaded) append(" · Offline")
                             }
+                            Text(
+                                text = metaLabel,
+                                fontSize = 11.5.sp,
+                                color = colors.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
                         }
 
-                        Spacer(modifier = Modifier.width(6.dp))
-
-                        // Actions Row: 1-Tap Watch Toggle + Download Button
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(2.dp)
-                        ) {
-                            // 1. Manual Mark as Watched / Unwatched Toggle
+                        Row(verticalAlignment = Alignment.CenterVertically) {
                             val markWatchedInteraction = remember { MutableInteractionSource() }
                             IconButton(
                                 onClick = {
@@ -697,7 +744,7 @@ fun AnimeDetailScreen(
                                     )
                                     android.widget.Toast.makeText(
                                         context,
-                                        if (newWatched) "Episode $epNum marked as completed ✓" else "Episode $epNum marked as unwatched",
+                                        if (newWatched) "Episode $epNum marked watched" else "Episode $epNum marked unwatched",
                                         android.widget.Toast.LENGTH_SHORT
                                     ).show()
                                 },
@@ -708,62 +755,59 @@ fun AnimeDetailScreen(
                             ) {
                                 Icon(
                                     imageVector = if (isCompleted) Icons.Filled.CheckCircle else Icons.Outlined.CheckCircle,
-                                    contentDescription = if (isCompleted) "Mark as unwatched" else "Mark as completed",
-                                    tint = if (isCompleted) Color(0xFF10B981) else Color.White.copy(alpha = 0.35f),
-                                    modifier = Modifier.size(21.dp)
+                                    contentDescription = if (isCompleted) "Mark unwatched" else "Mark watched",
+                                    tint = if (isCompleted) colors.tertiary else colors.onSurfaceVariant,
+                                    modifier = Modifier.size(20.dp)
                                 )
                             }
 
-                            // 2. Download / Status Action
-                            if (isDownloaded) {
-                                Box(
-                                    modifier = Modifier.size(34.dp),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Filled.DownloadDone,
-                                        contentDescription = "Downloaded",
-                                        tint = Color(0xFF10B981),
-                                        modifier = Modifier.size(20.dp)
-                                    )
-                                }
-                            } else if (isDownloading) {
-                                Box(
-                                    modifier = Modifier.size(34.dp),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    CircularProgressIndicator(
-                                        progress = { downloadForEp?.progress ?: 0.1f },
-                                        modifier = Modifier.size(19.dp),
-                                        color = CinemaAccent,
-                                        strokeWidth = 2.5.dp
-                                    )
-                                }
-                            } else {
-                                IconButton(
-                                    onClick = {
-                                        NovaStreamDownloadService.startDownload(
-                                            context = context,
-                                            animeId = animeId,
-                                            animeTitle = displayTitle,
-                                            episodeNumber = epNum,
-                                            posterUrl = displayPoster,
-                                            audioLanguage = com.example.novastreammobile.data.local.UserPreferences.getPreferredAudioLanguage(context)
+                            when {
+                                isDownloaded -> {
+                                    Box(modifier = Modifier.size(34.dp), contentAlignment = Alignment.Center) {
+                                        Icon(
+                                            imageVector = Icons.Filled.DownloadDone,
+                                            contentDescription = "Downloaded",
+                                            tint = colors.tertiary,
+                                            modifier = Modifier.size(20.dp)
                                         )
-                                        android.widget.Toast.makeText(
-                                            context,
-                                            "Downloading Episode $epNum in background...",
-                                            android.widget.Toast.LENGTH_SHORT
-                                        ).show()
-                                    },
-                                    modifier = Modifier.size(34.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Filled.Download,
-                                        contentDescription = "Download Episode $epNum",
-                                        tint = Color.White.copy(alpha = 0.55f),
-                                        modifier = Modifier.size(19.dp)
-                                    )
+                                    }
+                                }
+                                isDownloading -> {
+                                    Box(modifier = Modifier.size(34.dp), contentAlignment = Alignment.Center) {
+                                        CircularProgressIndicator(
+                                            progress = { downloadForEp?.progress ?: 0.1f },
+                                            modifier = Modifier.size(18.dp),
+                                            color = colors.primary,
+                                            strokeWidth = 2.dp
+                                        )
+                                    }
+                                }
+                                else -> {
+                                    IconButton(
+                                        onClick = {
+                                            NovaStreamDownloadService.startDownload(
+                                                context = context,
+                                                animeId = animeId,
+                                                animeTitle = displayTitle,
+                                                episodeNumber = epNum,
+                                                posterUrl = displayPoster,
+                                                audioLanguage = preferredAudio
+                                            )
+                                            android.widget.Toast.makeText(
+                                                context,
+                                                "Downloading Episode $epNum...",
+                                                android.widget.Toast.LENGTH_SHORT
+                                            ).show()
+                                        },
+                                        modifier = Modifier.size(34.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Filled.Download,
+                                            contentDescription = "Download Episode $epNum",
+                                            tint = colors.onSurfaceVariant,
+                                            modifier = Modifier.size(19.dp)
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -771,71 +815,149 @@ fun AnimeDetailScreen(
                 }
             }
 
+            // 4. More Like This Recommendations
             if (recommendations.isNotEmpty()) {
-                    item {
-                        Spacer(modifier = Modifier.height(28.dp))
-                        Text(
-                            text = "More Like This",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = Color.White,
-                            modifier = Modifier.padding(horizontal = 16.dp)
-                        )
-                        Spacer(modifier = Modifier.height(14.dp))
-                        LazyRow(
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            contentPadding = PaddingValues(horizontal = 16.dp),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            items(recommendations) { rec ->
-                                val recPoster = rec.entry.images?.jpg?.large_image_url
-                                    ?: rec.entry.images?.jpg?.image_url
-                                    ?: ""
-                                Column(
-                                    modifier = Modifier
-                                        .width(115.dp)
-                                        .bounceClick {
-                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                            onOpenAnime?.invoke(
-                                                rec.entry.mal_id.toString(),
-                                                rec.entry.title,
-                                                recPoster
-                                            )
-                                        }
-                                ) {
-                                    Surface(
-                                        shape = RoundedCornerShape(12.dp),
-                                        border = androidx.compose.foundation.BorderStroke(1.dp, CinemaBorder),
-                                        color = CinemaElevated,
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .height(160.dp)
-                                    ) {
-                                        AsyncImage(
-                                            model = recPoster,
-                                            contentDescription = rec.entry.title,
-                                            contentScale = ContentScale.Crop,
-                                            modifier = Modifier.fillMaxSize()
+                item {
+                    Spacer(modifier = Modifier.height(22.dp))
+                    NovaSectionHeader(
+                        title = "More Like This",
+                        modifier = Modifier.padding(horizontal = 16.dp)
+                    )
+                    Spacer(modifier = Modifier.height(12.dp))
+                    LazyRow(
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        contentPadding = PaddingValues(horizontal = 16.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        items(recommendations) { rec ->
+                            val recPoster = rec.entry.images?.jpg?.large_image_url
+                                ?: rec.entry.images?.jpg?.image_url
+                                ?: ""
+                            Box(modifier = Modifier.width(114.dp)) {
+                                NovaPosterCard(
+                                    title = rec.entry.title,
+                                    subtitle = "Recommended",
+                                    posterUrl = recPoster,
+                                    onClick = {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        onOpenAnime?.invoke(
+                                            rec.entry.mal_id.toString(),
+                                            rec.entry.title,
+                                            recPoster
                                         )
                                     }
-                                    Spacer(modifier = Modifier.height(6.dp))
-                                    Text(
-                                        text = rec.entry.title,
-                                        color = Color.White,
-                                        fontSize = 12.sp,
-                                        fontWeight = FontWeight.Medium,
-                                        maxLines = 2,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
+                                )
                             }
                         }
-                        Spacer(modifier = Modifier.height(36.dp))
                     }
                 }
             }
         }
+
+        // Sticky Header on Scroll
+        AnimatedVisibility(
+            visible = showStickyTopBar,
+            enter = fadeIn(),
+            exit = fadeOut(),
+            modifier = Modifier.align(Alignment.TopCenter)
+        ) {
+            Surface(
+                color = colors.surfaceContainerLow,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .statusBarsPadding()
+                            .padding(horizontal = 8.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        IconButton(onClick = onBackClick) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                contentDescription = "Back",
+                                tint = colors.onSurface
+                            )
+                        }
+                        Text(
+                            text = displayTitle,
+                            color = colors.onSurface,
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                        IconButton(onClick = shareAnime) {
+                            Icon(
+                                imageVector = Icons.Filled.Share,
+                                contentDescription = "Share",
+                                tint = colors.onSurfaceVariant
+                            )
+                        }
+                        IconButton(
+                            onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                viewModel.toggleBookmark(
+                                    animeId = animeId,
+                                    displayTitle = displayTitle,
+                                    displayPoster = displayPoster,
+                                    isCurrentlyBookmarked = isBookmarked,
+                                    totalEpisodes = totalEpisodes
+                                )
+                            }
+                        ) {
+                            Icon(
+                                imageVector = if (isBookmarked) Icons.Filled.BookmarkAdded else Icons.Filled.BookmarkBorder,
+                                contentDescription = "Bookmark",
+                                tint = if (isBookmarked) colors.primary else colors.onSurfaceVariant
+                            )
+                        }
+                    }
+                    HorizontalDivider(color = colors.outlineVariant)
+                }
+            }
+        }
+
+        if (showMarkAllDialog) {
+            AlertDialog(
+                onDismissRequest = { showMarkAllDialog = false },
+                containerColor = colors.surfaceContainerLow,
+                title = { Text("Mark All Watched?", fontWeight = FontWeight.Bold, color = colors.onSurface) },
+                text = {
+                    Text(
+                        "Mark all $totalEpisodes episodes of \"$displayTitle\" as watched?",
+                        color = colors.onSurfaceVariant,
+                        fontSize = 13.sp
+                    )
+                },
+                confirmButton = {
+                    Button(
+                        onClick = {
+                            showMarkAllDialog = false
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            viewModel.markAllEpisodesWatched(animeId, displayTitle, displayPoster, totalEpisodes)
+                            android.widget.Toast.makeText(context, "Marked $totalEpisodes episodes watched", android.widget.Toast.LENGTH_SHORT).show()
+                        },
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = colors.primary,
+                            contentColor = colors.onPrimary
+                        ),
+                        shape = RoundedCornerShape(99.dp)
+                    ) {
+                        Text("Mark Watched", fontWeight = FontWeight.Bold)
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showMarkAllDialog = false }) {
+                        Text("Cancel", color = colors.onSurface)
+                    }
+                }
+            )
+        }
     }
+}
 
 data class EpisodeRange(
     val label: String,

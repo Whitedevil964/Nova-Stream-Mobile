@@ -24,9 +24,11 @@ import kotlinx.coroutines.withContext
 object NovaStreamNotificationHelper {
     const val CHANNEL_EPISODES = "episode_updates"
     const val CHANNEL_DOWNLOADS = "downloads"
+    const val CHANNEL_APP_UPDATES = "app_updates"
 
     private const val CHANNEL_EPISODES_NAME = "New Episodes"
     private const val CHANNEL_DOWNLOADS_NAME = "Downloads"
+    private const val CHANNEL_APP_UPDATES_NAME = "App Updates"
 
     fun createNotificationChannels(context: Context) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -50,7 +52,17 @@ object NovaStreamNotificationHelper {
                 description = "Progress notifications for offline episode downloads"
             }
 
-            notificationManager.createNotificationChannels(listOf(episodeChannel, downloadChannel))
+            val updateChannel = NotificationChannel(
+                CHANNEL_APP_UPDATES,
+                CHANNEL_APP_UPDATES_NAME,
+                NotificationManager.IMPORTANCE_HIGH
+            ).apply {
+                description = "Alerts when a new NovaStream Mobile version is released"
+                enableLights(true)
+                enableVibration(true)
+            }
+
+            notificationManager.createNotificationChannels(listOf(episodeChannel, downloadChannel, updateChannel))
         }
     }
 
@@ -168,6 +180,57 @@ object NovaStreamNotificationHelper {
             .build()
         try {
             NotificationManagerCompat.from(context).notify(downloadId.hashCode(), notif)
+        } catch (_: SecurityException) {}
+    }
+
+    fun showAppUpdateNotification(
+        context: Context,
+        update: com.example.novastreammobile.data.sync.AppUpdateInfo
+    ) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            val permission = ContextCompat.checkSelfPermission(
+                context,
+                android.Manifest.permission.POST_NOTIFICATIONS
+            )
+            if (permission != PackageManager.PERMISSION_GRANTED) {
+                return
+            }
+        }
+
+        createNotificationChannels(context)
+
+        val intent = Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            putExtra("open_update_check", true)
+        }
+
+        val pendingIntent = PendingIntent.getActivity(
+            context,
+            8801,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val cleanSummary = update.releaseNotes
+            .replace(Regex("[#*`>]"), "")
+            .lines()
+            .firstOrNull { it.isNotBlank() }
+            ?.trim()
+            ?.take(120)
+            ?: "Tap to download and install the latest release."
+
+        val notif = NotificationCompat.Builder(context, CHANNEL_APP_UPDATES)
+            .setSmallIcon(R.drawable.ic_novastream_logo)
+            .setContentTitle("Update Available: ${update.tagName}")
+            .setContentText("${update.title} • Tap to update")
+            .setStyle(NotificationCompat.BigTextStyle().bigText("${update.title}\n$cleanSummary"))
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setAutoCancel(true)
+            .setContentIntent(pendingIntent)
+            .build()
+
+        try {
+            NotificationManagerCompat.from(context).notify(8801, notif)
         } catch (_: SecurityException) {}
     }
 }

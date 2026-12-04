@@ -31,4 +31,10 @@ class AnimeStreamResolverTest {
         val streamWithFallback = streamDefault.copy(isFallback = true)
         assertTrue(streamWithFallback.isFallback)
     }
+
+    @Test
+    fun testNormalizeUrlAndCleanTitleEdgeCases() {
+        assertEquals("Frieren", AnimeStreamResolver.cleanTitle("Frieren (TV)"))
+        assertEquals("One Piece", AnimeStreamResolver.cleanTitle("One Piece Season 21"))
+    }
 }

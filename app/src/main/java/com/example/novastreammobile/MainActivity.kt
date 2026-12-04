@@ -12,13 +12,19 @@ import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import com.example.novastreammobile.theme.NovaStreamMobileTheme
 
 import android.content.res.Configuration
+import android.widget.Toast
 import androidx.compose.runtime.mutableStateOf
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class MainActivity : ComponentActivity() {
   companion object {
     val isInPipMode = mutableStateOf(false)
     val canAutoEnterPip = mutableStateOf(false)
     val pendingDeepLink = mutableStateOf<com.example.novastreammobile.ui.main.AppScreen.Detail?>(null)
+    val openUpdateCheckRequested = mutableStateOf(false)
   }
 
   override fun onUserLeaveHint() {
@@ -40,8 +46,50 @@ class MainActivity : ComponentActivity() {
   }
 
   private fun handleIntent(intent: android.content.Intent?) {
+    if (intent?.getBooleanExtra("open_update_check", false) == true) {
+      openUpdateCheckRequested.value = true
+    }
     val data = intent?.data
     android.util.Log.d("MainActivity", "handleIntent: data=$data, extras=${intent?.extras}")
+
+    if (data?.scheme == "novastream" && data.host == "auth") {
+      val path = data.path.orEmpty()
+      if (path.contains("anilist")) {
+        val fragment = data.fragment.orEmpty()
+        val tokenMatch = Regex("""access_token=([^&]+)""").find(fragment)
+        val token = tokenMatch?.groupValues?.get(1) ?: data.getQueryParameter("access_token")
+        if (!token.isNullOrBlank()) {
+          CoroutineScope(Dispatchers.IO).launch {
+            val res = com.example.novastreammobile.data.sync.TrackerSyncManager.verifyAndSaveAniListToken(applicationContext, token)
+            withContext(Dispatchers.Main) {
+              res.onSuccess { user ->
+                Toast.makeText(this@MainActivity, "AniList connected: $user", Toast.LENGTH_SHORT).show()
+              }.onFailure { err ->
+                Toast.makeText(this@MainActivity, "AniList auth failed: ${err.message}", Toast.LENGTH_LONG).show()
+              }
+            }
+          }
+        }
+        return
+      }
+      if (path.contains("mal")) {
+        val code = data.getQueryParameter("code")
+        if (!code.isNullOrBlank()) {
+          CoroutineScope(Dispatchers.IO).launch {
+            val res = com.example.novastreammobile.data.sync.TrackerSyncManager.exchangeMalAuthCode(applicationContext, code)
+            withContext(Dispatchers.Main) {
+              res.onSuccess { user ->
+                Toast.makeText(this@MainActivity, "MyAnimeList connected: $user", Toast.LENGTH_SHORT).show()
+              }.onFailure { err ->
+                Toast.makeText(this@MainActivity, "MAL auth failed: ${err.message}", Toast.LENGTH_LONG).show()
+              }
+            }
+          }
+        }
+        return
+      }
+    }
+
     val animeId = when {
       data?.scheme == "novastream" && (data.host == "anime" || data.authority == "anime") -> data.lastPathSegment
       intent?.hasExtra("animeId") == true -> intent.getStringExtra("animeId")
@@ -77,6 +125,17 @@ class MainActivity : ComponentActivity() {
         }
       }
     }
+  }
+
+  override fun onStart() {
+    super.onStart()
+    com.example.novastreammobile.data.sync.FirebasePresenceManager.onForeground(applicationContext)
+  }
+
+  override fun onStop() {
+    super.onStop()
+    com.example.novastreammobile.data.sync.FirebasePresenceManager.onBackground()
+    com.example.novastreammobile.data.backup.DriveBackupManager.triggerAutoBackupOnBackgroundIfNeeded(applicationContext)
   }
 
   override fun onPictureInPictureModeChanged(

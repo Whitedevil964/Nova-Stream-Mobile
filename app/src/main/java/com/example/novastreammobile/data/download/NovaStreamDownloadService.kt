@@ -31,6 +31,8 @@ class NovaStreamDownloadService : Service() {
         const val EXTRA_POSTER_URL = "extra_poster_url"
         const val EXTRA_AUDIO_LANG = "extra_audio_lang"
         const val EXTRA_DOWNLOAD_ID = "extra_download_id"
+        const val EXTRA_EPISODE_PAGE_URL = "extra_episode_page_url"
+        const val EXTRA_SEASON_NUM = "extra_season_num"
 
         fun startDownload(
             context: Context,
@@ -38,7 +40,9 @@ class NovaStreamDownloadService : Service() {
             animeTitle: String,
             episodeNumber: Int,
             posterUrl: String?,
-            audioLanguage: String = "ja-JP"
+            audioLanguage: String = "ja-JP",
+            episodePageUrl: String? = null,
+            seasonNumber: Int = 1
         ) {
             val intent = Intent(context, NovaStreamDownloadService::class.java).apply {
                 action = ACTION_START
@@ -47,13 +51,26 @@ class NovaStreamDownloadService : Service() {
                 putExtra(EXTRA_EPISODE_NUM, episodeNumber)
                 putExtra(EXTRA_POSTER_URL, posterUrl)
                 putExtra(EXTRA_AUDIO_LANG, audioLanguage)
+                if (!episodePageUrl.isNullOrBlank()) {
+                    putExtra(EXTRA_EPISODE_PAGE_URL, episodePageUrl)
+                }
+                putExtra(EXTRA_SEASON_NUM, seasonNumber)
             }
             try {
                 ContextCompat.startForegroundService(context, intent)
             } catch (e: Exception) {
                 Log.e(TAG, "Failed to start foreground service", e)
                 // Fallback to direct download
-                EpisodeDownloadManager.startDownload(context, animeId, animeTitle, episodeNumber, posterUrl, audioLanguage)
+                EpisodeDownloadManager.startDownload(
+                    context = context,
+                    animeId = animeId,
+                    animeTitle = animeTitle,
+                    episodeNumber = episodeNumber,
+                    posterUrl = posterUrl,
+                    audioLanguage = audioLanguage,
+                    episodePageUrl = episodePageUrl,
+                    seasonNumber = seasonNumber
+                )
             }
         }
     }
@@ -75,7 +92,9 @@ class NovaStreamDownloadService : Service() {
                 val episodeNumber = intent.getIntExtra(EXTRA_EPISODE_NUM, 1)
                 val posterUrl = intent.getStringExtra(EXTRA_POSTER_URL)
                 val audioLang = intent.getStringExtra(EXTRA_AUDIO_LANG) ?: "ja-JP"
-                val downloadId = EpisodeDownloadManager.getDownloadId(animeId, episodeNumber)
+                val episodePageUrl = intent.getStringExtra(EXTRA_EPISODE_PAGE_URL)
+                val seasonNum = intent.getIntExtra(EXTRA_SEASON_NUM, 1)
+                val downloadId = EpisodeDownloadManager.getDownloadId(animeId, episodeNumber, seasonNum)
 
                 startInForeground(animeTitle, episodeNumber, 0, downloadId)
                 EpisodeDownloadManager.startDownload(
@@ -85,6 +104,8 @@ class NovaStreamDownloadService : Service() {
                     episodeNumber = episodeNumber,
                     posterUrl = posterUrl,
                     audioLanguage = audioLang,
+                    episodePageUrl = episodePageUrl,
+                    seasonNumber = seasonNum,
                     onProgress = { progressPercent ->
                         updateProgress(animeTitle, episodeNumber, progressPercent, downloadId)
                     },

@@ -1,0 +1,365 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Library — NovaStream Mobile</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'light-primary': '#5300B7',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-container': '#6D28D9',
+        'light-on-primary-container': '#DAC5FF',
+        'light-secondary': '#A73A00',
+        'light-on-secondary': '#FFFFFF',
+        'light-secondary-container': '#FD651E',
+        'light-on-secondary-container': '#571A00',
+        'light-tertiary': '#004A43',
+        'light-on-tertiary': '#FFFFFF',
+        'light-tertiary-container': '#00645B',
+        'light-on-tertiary-container': '#75E2D4',
+        'light-error': '#BA1A1A',
+        'light-on-error': '#FFFFFF',
+        'light-error-container': '#FFDAD6',
+        'light-on-error-container': '#93000A',
+        'light-background': '#FEF7FF',
+        'light-on-background': '#1D1A24',
+        'light-surface': '#FEF7FF',
+        'light-surface-dim': '#DFD7E5',
+        'light-surface-bright': '#FEF7FF',
+        'light-surface-container-lowest': '#FFFFFF',
+        'light-surface-container-low': '#F9F1FF',
+        'light-surface-container': '#F3EBF9',
+        'light-surface-container-high': '#EDE5F3',
+        'light-surface-container-highest': '#E8E0EE',
+        'light-on-surface': '#1D1A24',
+        'light-surface-variant': '#E9DFF4',
+        'light-on-surface-variant': '#4A4455',
+        'light-outline': '#7B7486',
+        'light-outline-variant': '#CCC3D7',
+        'light-inverse-surface': '#332F39',
+        'light-inverse-on-surface': '#F6EEFC',
+        'light-inverse-primary': '#D3BBFF',
+        'dark-primary': '#D3BBFF',
+        'dark-on-primary': '#3F008D',
+        'dark-primary-container': '#6D28D9',
+        'dark-on-primary-container': '#DAC5FF',
+        'dark-secondary': '#FFB599',
+        'dark-on-secondary': '#5A1C00',
+        'dark-secondary-container': '#F66018',
+        'dark-on-secondary-container': '#320C00',
+        'dark-tertiary': '#6BD8CB',
+        'dark-on-tertiary': '#003732',
+        'dark-tertiary-container': '#00645B',
+        'dark-on-tertiary-container': '#75E2D4',
+        'dark-error': '#FFB4AB',
+        'dark-on-error': '#690005',
+        'dark-error-container': '#93000A',
+        'dark-on-error-container': '#FFDAD6',
+        'dark-background': '#15121B',
+        'dark-on-background': '#E8E0EE',
+        'dark-surface': '#15121B',
+        'dark-surface-dim': '#15121B',
+        'dark-surface-bright': '#3C3742',
+        'dark-surface-container-lowest': '#100D16',
+        'dark-surface-container-low': '#1D1A24',
+        'dark-surface-container': '#221E28',
+        'dark-surface-container-high': '#2C2833',
+        'dark-surface-container-highest': '#37333E',
+        'dark-on-surface': '#E8E0EE',
+        'dark-surface-variant': '#4A4455',
+        'dark-on-surface-variant': '#CCC3D7',
+        'dark-outline': '#958DA1',
+        'dark-outline-variant': '#4A4455',
+        'dark-inverse-surface': '#E8E0EE',
+        'dark-inverse-on-surface': '#332F39',
+        'dark-inverse-primary': '#7331DF',
+      },
+      borderRadius: {
+        'sm': '4px',
+        'DEFAULT': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '24px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '12px',
+        'gutter-lg': '16px',
+        'gutter-xl': '24px',
+        'section': '28px',
+        'page-margin': '16px',
+      },
+      fontFamily: {
+        'display': ['"Plus Jakarta Sans"', 'sans-serif'],
+        'headline': ['"Plus Jakarta Sans"', 'sans-serif'],
+        'title': ['"Spline Sans"', 'sans-serif'],
+        'body': ['"Spline Sans"', 'sans-serif'],
+        'label': ['"Spline Sans"', 'sans-serif'],
+        'mono': ['"Red Hat Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['40px', { lineHeight: '44px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'display-lg-mobile': ['28px', { lineHeight: '34px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-lg': ['32px', { lineHeight: '38px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-md': ['22px', { lineHeight: '28px', letterSpacing: '-0.15px', fontWeight: '700' }],
+        'headline-sm': ['18px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '700' }],
+        'title-md': ['16px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '600' }],
+        'title-sm': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-md': ['14px', { lineHeight: '21px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['12px', { lineHeight: '18px', letterSpacing: '0.1px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '18px', letterSpacing: '0.1px', fontWeight: '600' }],
+        'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0.2px', fontWeight: '600' }],
+        'label-sm': ['11px', { lineHeight: '14px', letterSpacing: '0.25px', fontWeight: '600' }],
+        'mono-sm': ['11px', { lineHeight: '14px', letterSpacing: '0px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '100ms',
+        'surface-enter': '220ms',
+        'surface-exit': '150ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@600;700&amp;family=Spline+Sans:wght@400;600&amp;family=Red+Hat+Mono:wght@500&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons {
+      display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle;
+    }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+  </style>
+</head>
+<body class="bg-light-surface text-light-on-surface font-body antialiased">
+
+  <div class="min-h-[884px] max-w-[390px] mx-auto bg-light-surface flex flex-col relative" data-stitch-vh="min-h-[884px]===min-h-screen">
+
+    <!-- Netflix-Style Top App Header (App Shell) -->
+    <header class="px-page-margin pt-gutter-lg pb-gutter-sm flex items-center justify-between bg-light-surface">
+      <div class="flex items-center gap-gutter-sm">
+        <div class="w-8 h-8 rounded bg-light-primary text-light-on-primary flex items-center justify-center">
+          <span class="material-symbols-outlined text-[18px]" style="font-variation-settings: &#39;FILL&#39; 1;">play_circle</span>
+        </div>
+        <span data-design-text-token="headline-sm" class="font-headline text-headline-sm text-light-on-surface">NovaStream</span>
+      </div>
+
+      <div class="flex items-center gap-gutter-sm">
+        <button type="button" aria-label="Search library" onclick="document.getElementById(&#39;library-search-input&#39;).focus()" class="inline-flex items-center justify-center w-10 h-10 rounded-full text-light-on-surface hover:bg-light-surface-container transition-colors duration-state-change">
+          <span class="material-symbols-outlined text-[22px]">search</span>
+        </button>
+        <button type="button" aria-label="Notifications (6 unread)" class="relative inline-flex items-center justify-center w-10 h-10 rounded-full text-light-on-surface hover:bg-light-surface-container transition-colors duration-state-change">
+          <span class="material-symbols-outlined text-[22px]">notifications</span>
+          <span data-design-text-token="label-sm" class="absolute top-1 right-1 min-w-[16px] h-4 px-gutter-xs rounded-full bg-light-secondary text-light-on-secondary font-label text-label-sm flex items-center justify-center tabular-nums">6</span>
+        </button>
+        <button type="button" aria-label="Switch profile" class="inline-flex items-center gap-gutter-xs p-gutter-xs rounded-md hover:bg-light-surface-container transition-colors duration-state-change">
+          <span class="w-7 h-7 rounded-sm bg-light-tertiary text-light-on-tertiary flex items-center justify-center font-headline text-label-md">A</span>
+          <span class="material-symbols-outlined text-[18px] text-light-on-surface-variant">arrow_drop_down</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Main Content -->
+    <main class="flex-1 flex flex-col gap-gutter-lg pb-[96px]">
+
+      <!-- Library Header + Segmented Tabs -->
+      <section class="px-page-margin pt-gutter-xs flex flex-col gap-gutter-md">
+        <h1 data-design-text-token="headline-md" class="font-headline text-headline-md text-light-on-surface">My Library</h1>
+
+        <!-- Primary Segmented Tabs: Watchlist / Downloads / History -->
+        <div class="grid grid-cols-3 p-gutter-xs rounded-full bg-light-surface-container border border-light-outline-variant" role="tablist">
+          <button type="button" role="tab" aria-selected="true" onclick="switchLibTab(&#39;watchlist&#39;, this)" class="lib-tab py-gutter-sm rounded-full bg-light-primary text-light-on-primary font-label text-label-md transition-colors duration-state-change">
+            Watchlist
+          </button>
+          <button type="button" role="tab" aria-selected="false" onclick="switchLibTab(&#39;downloads&#39;, this)" class="lib-tab py-gutter-sm rounded-full text-light-on-surface-variant font-label text-label-md transition-colors duration-state-change">
+            Downloads
+          </button>
+          <button type="button" role="tab" aria-selected="false" onclick="switchLibTab(&#39;history&#39;, this)" class="lib-tab py-gutter-sm rounded-full text-light-on-surface-variant font-label text-label-md transition-colors duration-state-change">
+            History
+          </button>
+        </div>
+
+        <!-- Simple Library Search -->
+        <form role="search" onsubmit="event.preventDefault();" class="flex items-center w-full h-11 px-gutter-md rounded-md bg-light-surface-container-high">
+          <span class="material-symbols-outlined text-[20px] text-light-on-surface-variant mr-gutter-sm" aria-hidden="true">search</span>
+          <input id="library-search-input" type="search" aria-label="Filter library" placeholder="Filter your saved anime..." class="w-full bg-transparent border-0 p-0 font-body text-body-md text-light-on-surface placeholder:text-light-on-surface-variant focus:ring-0">
+        </form>
+      </section>
+
+      <!-- TAB 1: WATCHLIST -->
+      <section id="panel-watchlist" class="px-page-margin flex flex-col gap-gutter-md">
+        <!-- Status Filter Pills -->
+        <div class="flex items-center gap-gutter-sm overflow-x-auto no-scrollbar">
+          <button type="button" class="shrink-0 px-gutter-md py-gutter-xs rounded-full bg-light-secondary text-light-on-secondary font-label text-label-md">Watching (4)</button>
+          <button type="button" class="shrink-0 px-gutter-md py-gutter-xs rounded-full bg-light-surface-container text-light-on-surface font-label text-label-md">Plan to Watch (12)</button>
+          <button type="button" class="shrink-0 px-gutter-md py-gutter-xs rounded-full bg-light-surface-container text-light-on-surface font-label text-label-md">Completed (29)</button>
+        </div>
+
+        <div class="flex flex-col gap-gutter-md">
+          <article class="flex items-center gap-gutter-md p-gutter-sm rounded-md bg-light-surface-container-low border border-light-outline-variant">
+            <img src="https://lh3.googleusercontent.com/aida/ALJJyrC8pOYt_kYkRpy1F9k118qqELTZFOkAQ-gCys1reo3S9dtfes9iq1daT3SsoJoXhA3278W-H_OAtRHIGs7QFWzJmhSvOSBobYBpU2P2-Imel5sZXQDI0fgx3fKp_hYMXR3sGVyC9wgI1pSA6BsJg66JsZA2B-OrrYsMrOFSuRak2e3C_Ksc9NWHzwQYWu_OND0bq4O5BVpPJe179iNzefV7lZHZoGUdZfX4HcOsvsxUjksp76Nc58sm_VzYKWhY" alt="Solo Leveling" class="w-16 h-24 object-cover rounded shrink-0">
+            <div class="flex-1 min-w-0 flex flex-col gap-gutter-xs">
+              <h3 data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface truncate">Solo Leveling</h3>
+              <p data-design-text-token="body-sm" class="font-mono text-body-sm text-light-on-surface-variant tabular-nums">Ep 08 / 12 · Sub &amp; Hindi</p>
+              <div class="w-full h-1.5 rounded-full bg-light-surface-container-highest overflow-hidden">
+                <div class="h-full w-2/3 bg-light-primary rounded-full"></div>
+              </div>
+            </div>
+            <button type="button" aria-label="Resume Solo Leveling" class="shrink-0 w-10 h-10 rounded-full bg-light-primary text-light-on-primary flex items-center justify-center">
+              <span class="material-symbols-outlined text-[20px]" style="font-variation-settings: &#39;FILL&#39; 1;">play_arrow</span>
+            </button>
+          </article>
+
+          <article class="flex items-center gap-gutter-md p-gutter-sm rounded-md bg-light-surface-container-low border border-light-outline-variant">
+            <img src="https://lh3.googleusercontent.com/aida/ALJJyrC0nlxGSuZdPxnPuCGEwmjkRgEGq-bHD-7LMh4cT2IciLcyf0X0WlyOPyAa8EXITq4D-YQAcx6vDbDObXfPh51kGJgEl5J5Zx0OM4QkIILeNg_6OLgmPuI75aE-0GeP4BUd5WUXPRldqn2xvbP1-J8KjE0lfmvgYbRPu-HyqgktWEMbdmRXeGaDKm16VUXFuQrgDhatKLkPP6WI4skZJOszy3YnT92RNIJ_-sNpz5w1nRELknpdgys" alt="Jujutsu Kaisen" class="w-16 h-24 object-cover rounded shrink-0">
+            <div class="flex-1 min-w-0 flex flex-col gap-gutter-xs">
+              <h3 data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface truncate">Jujutsu Kaisen</h3>
+              <p data-design-text-token="body-sm" class="font-mono text-body-sm text-light-on-surface-variant tabular-nums">Ep 19 / 24 · Hindi Dub</p>
+              <div class="w-full h-1.5 rounded-full bg-light-surface-container-highest overflow-hidden">
+                <div class="h-full w-4/5 bg-light-tertiary rounded-full"></div>
+              </div>
+            </div>
+            <button type="button" aria-label="Resume Jujutsu Kaisen" class="shrink-0 w-10 h-10 rounded-full bg-light-primary text-light-on-primary flex items-center justify-center">
+              <span class="material-symbols-outlined text-[20px]" style="font-variation-settings: &#39;FILL&#39; 1;">play_arrow</span>
+            </button>
+          </article>
+
+          <article class="flex items-center gap-gutter-md p-gutter-sm rounded-md bg-light-surface-container-low border border-light-outline-variant">
+            <img src="https://lh3.googleusercontent.com/aida/ALJJyrBoGuHoDXmniAwy543DH5FHj-O_If-MWc3uHjvWCN0FWipXyantEFG-wgvQMUaUzTtFalF2bzFvPF4hKCYpD_SRQe6EpdwX-S3HQLKujWoaTrrnsgm5RtYUZTU2g4kmh4eku7aO8LdWHO4FmhvpJZ9rOYe198Fm76pbcox1P0SrBw34z4ZpQkVDKhYJti0pVNVqR8ftyQltLNgBjQsyN7uujVXwzel72hJQNrJnzQEk66SVpBs0okvx4lY-" alt="The Apothecary Diaries" class="w-16 h-24 object-cover rounded shrink-0">
+            <div class="flex-1 min-w-0 flex flex-col gap-gutter-xs">
+              <h3 data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface truncate">The Apothecary Diaries</h3>
+              <p data-design-text-token="body-sm" class="font-mono text-body-sm text-light-on-surface-variant tabular-nums">Ep 05 / 24 · Sub</p>
+              <div class="w-full h-1.5 rounded-full bg-light-surface-container-highest overflow-hidden">
+                <div class="h-full w-1/4 bg-light-secondary-container rounded-full"></div>
+              </div>
+            </div>
+            <button type="button" aria-label="Resume The Apothecary Diaries" class="shrink-0 w-10 h-10 rounded-full bg-light-primary text-light-on-primary flex items-center justify-center">
+              <span class="material-symbols-outlined text-[20px]" style="font-variation-settings: &#39;FILL&#39; 1;">play_arrow</span>
+            </button>
+          </article>
+        </div>
+      </section>
+
+      <!-- TAB 2: DOWNLOADS -->
+      <section id="panel-downloads" class="hidden px-page-margin flex-col gap-gutter-md">
+        <div class="flex items-center justify-between p-gutter-md rounded-md bg-light-surface-container text-light-on-surface">
+          <span data-design-text-token="label-md" class="font-label text-label-md">Offline Storage Used</span>
+          <span data-design-text-token="body-sm" class="font-mono text-body-sm text-light-primary tabular-nums">1.84 GB · 6 Eps</span>
+        </div>
+        <div class="rounded-md bg-light-surface-container-low border border-light-outline-variant divide-y divide-light-outline-variant">
+          <div class="p-gutter-md flex items-center justify-between gap-gutter-md">
+            <div class="min-w-0">
+              <p data-design-text-token="title-sm" class="font-title text-title-sm text-light-on-surface truncate">Frieren · Ep 14</p>
+              <p data-design-text-token="body-sm" class="font-mono text-body-sm text-light-tertiary tabular-nums">1080p · Hindi + Sub · 340 MB</p>
+            </div>
+            <button type="button" aria-label="Play offline Frieren Episode 14" class="w-9 h-9 rounded-full bg-light-primary text-light-on-primary flex items-center justify-center shrink-0">
+              <span class="material-symbols-outlined text-[18px]" style="font-variation-settings: &#39;FILL&#39; 1;">play_arrow</span>
+            </button>
+          </div>
+          <div class="p-gutter-md flex items-center justify-between gap-gutter-md">
+            <div class="min-w-0">
+              <p data-design-text-token="title-sm" class="font-title text-title-sm text-light-on-surface truncate">Suzume (Movie)</p>
+              <p data-design-text-token="body-sm" class="font-mono text-body-sm text-light-tertiary tabular-nums">1080p · Hindi · 1.12 GB</p>
+            </div>
+            <button type="button" aria-label="Play offline Suzume" class="w-9 h-9 rounded-full bg-light-primary text-light-on-primary flex items-center justify-center shrink-0">
+              <span class="material-symbols-outlined text-[18px]" style="font-variation-settings: &#39;FILL&#39; 1;">play_arrow</span>
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 3: HISTORY -->
+      <section id="panel-history" class="hidden px-page-margin flex-col gap-gutter-md">
+        <div class="rounded-md bg-light-surface-container-low border border-light-outline-variant divide-y divide-light-outline-variant">
+          <div class="p-gutter-md flex items-center justify-between gap-gutter-md">
+            <div class="min-w-0">
+              <p data-design-text-token="title-sm" class="font-title text-title-sm text-light-on-surface truncate">Dandadan · Ep 09</p>
+              <p data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant">Today · 6m left</p>
+            </div>
+            <span data-design-text-token="label-md" class="font-label text-label-md text-light-primary">Resume</span>
+          </div>
+          <div class="p-gutter-md flex items-center justify-between gap-gutter-md">
+            <div class="min-w-0">
+              <p data-design-text-token="title-sm" class="font-title text-title-sm text-light-on-surface truncate">Frieren · Ep 13</p>
+              <p data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant">Yesterday · Completed</p>
+            </div>
+            <span class="material-symbols-outlined text-[20px] text-light-tertiary">check_circle</span>
+          </div>
+        </div>
+      </section>
+
+    </main>
+
+    <!-- 5-Tab Bottom Navigation Bar (App Shell) -->
+    <nav aria-label="Primary navigation" class="fixed bottom-0 inset-x-0 max-w-[390px] mx-auto z-30 bg-light-surface-container-low border-t border-light-outline-variant">
+      <div class="grid grid-cols-5">
+        <a href="#discover" class="flex flex-col items-center justify-center min-h-[60px] py-gutter-xs text-light-on-surface-variant hover:text-light-on-surface">
+          <span class="material-symbols-outlined text-[22px]">explore</span>
+          <span data-design-text-token="label-md" class="font-label text-label-md">Discover</span>
+        </a>
+        <a href="#hindi-dub" class="flex flex-col items-center justify-center min-h-[60px] py-gutter-xs text-light-on-surface-variant hover:text-light-on-surface">
+          <span class="material-symbols-outlined text-[22px]">translate</span>
+          <span data-design-text-token="label-md" class="font-label text-label-md">Hindi Dub</span>
+        </a>
+        <a href="#library" aria-current="page" class="flex flex-col items-center justify-center min-h-[60px] py-gutter-xs text-light-primary">
+          <span class="inline-flex items-center justify-center px-gutter-md py-gutter-xs rounded-full bg-light-surface-variant">
+            <span class="material-symbols-outlined text-[20px]" style="font-variation-settings: &#39;FILL&#39; 1;">bookmarks</span>
+          </span>
+          <span data-design-text-token="label-md" class="font-label text-label-md">Library</span>
+        </a>
+        <a href="#stats" class="flex flex-col items-center justify-center min-h-[60px] py-gutter-xs text-light-on-surface-variant hover:text-light-on-surface">
+          <span class="material-symbols-outlined text-[22px]">bar_chart</span>
+          <span data-design-text-token="label-md" class="font-label text-label-md">Stats</span>
+        </a>
+        <a href="#settings" class="flex flex-col items-center justify-center min-h-[60px] py-gutter-xs text-light-on-surface-variant hover:text-light-on-surface">
+          <span class="material-symbols-outlined text-[22px]">settings</span>
+          <span data-design-text-token="label-md" class="font-label text-label-md">Settings</span>
+        </a>
+      </div>
+    </nav>
+
+  </div>
+
+  <script>
+    function switchLibTab(tabId, btn) {
+      ['watchlist', 'downloads', 'history'].forEach(function (id) {
+        var panel = document.getElementById('panel-' + id);
+        if (panel) {
+          if (id === tabId) {
+            panel.classList.remove('hidden');
+            panel.classList.add('flex');
+          } else {
+            panel.classList.add('hidden');
+            panel.classList.remove('flex');
+          }
+        }
+      });
+      document.querySelectorAll('.lib-tab').forEach(function (t) {
+        t.setAttribute('aria-selected', 'false');
+        t.className = 'lib-tab py-gutter-sm rounded-full text-light-on-surface-variant font-label text-label-md transition-colors duration-state-change';
+      });
+      btn.setAttribute('aria-selected', 'true');
+      btn.className = 'lib-tab py-gutter-sm rounded-full bg-light-primary text-light-on-primary font-label text-label-md transition-colors duration-state-change';
+    }
+  </script>
+
+
+</body></html>

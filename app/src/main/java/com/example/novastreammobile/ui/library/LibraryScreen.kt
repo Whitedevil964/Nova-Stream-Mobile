@@ -1,9 +1,7 @@
 package com.example.novastreammobile.ui.library
 
 import android.widget.Toast
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -18,12 +16,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Sort
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
-import androidx.compose.material3.TabRowDefaults.tabIndicatorOffset
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import com.example.novastreammobile.ui.components.bounceClick
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -36,14 +32,13 @@ import coil.compose.AsyncImage
 import com.example.novastreammobile.data.download.EpisodeDownloadManager
 import com.example.novastreammobile.data.download.NovaStreamDownloadService
 import com.example.novastreammobile.data.local.AnimeEntity
-import com.example.novastreammobile.data.local.AppDatabase
 import com.example.novastreammobile.data.local.DownloadEntity
 import com.example.novastreammobile.data.local.WatchHistoryEntity
-import com.example.novastreammobile.theme.CinemaAccent
-import com.example.novastreammobile.theme.CinemaBorder
-import com.example.novastreammobile.theme.CinemaElevated
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
+import com.example.novastreammobile.theme.NovaTheme
+import com.example.novastreammobile.ui.components.AnimeContextMenuTarget
+import com.example.novastreammobile.ui.components.NovaAnimeContextMenu
+import com.example.novastreammobile.ui.components.NovaSegmentedTabs
+import com.example.novastreammobile.ui.components.bounceClick
 import java.text.SimpleDateFormat
 import java.util.*
 
@@ -55,8 +50,8 @@ fun LibraryScreen(
     viewModel: LibraryViewModel = androidx.lifecycle.viewmodel.compose.viewModel()
 ) {
     val context = LocalContext.current
+    val colors = NovaTheme.colors
     val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
-    val coroutineScope = rememberCoroutineScope()
 
     val libraryAnimeList by viewModel.libraryAnimeList.collectAsState(initial = emptyList())
     val downloadsList by viewModel.downloadsList.collectAsState(initial = emptyList())
@@ -64,16 +59,17 @@ fun LibraryScreen(
 
     var selectedTab by remember { mutableIntStateOf(0) }
     var searchQuery by remember { mutableStateOf("") }
-    var watchlistFilter by remember { mutableStateOf("all") } // "all", "watching", "plan_to_watch", "completed"
-    var sortBy by remember { mutableStateOf("recent") } // "recent", "title", "progress"
+    var watchlistFilter by remember { mutableStateOf("all") }
+    var downloadFilter by remember { mutableStateOf("all") }
+    var historyFilter by remember { mutableStateOf("all") }
+    var sortBy by remember { mutableStateOf("recent") }
     var showSortMenu by remember { mutableStateOf(false) }
 
-    // Dialog states
     var showClearHistoryDialog by remember { mutableStateOf(false) }
     var showDeleteAllDownloadsDialog by remember { mutableStateOf(false) }
     var statusMenuAnime by remember { mutableStateOf<AnimeEntity?>(null) }
+    var contextMenuTarget by remember { mutableStateOf<AnimeContextMenuTarget?>(null) }
 
-    // Filter & Sort Watchlist
     val filteredWatchlist = remember(libraryAnimeList, watchlistFilter, searchQuery, sortBy) {
         libraryAnimeList
             .filter { anime ->
@@ -97,33 +93,42 @@ fun LibraryScreen(
             }
     }
 
-    // Filter Downloads
-    val filteredDownloads = remember(downloadsList, searchQuery) {
-        if (searchQuery.isBlank()) {
-            downloadsList
-        } else {
-            downloadsList.filter { it.animeTitle.contains(searchQuery, ignoreCase = true) }
-        }
-    }
-
-    // Filter History
-    val filteredHistory = remember(historyList, searchQuery, libraryAnimeList, downloadsList) {
-        if (searchQuery.isBlank()) {
-            historyList
-        } else {
-            historyList.filter { item ->
-                val resolvedAnimeId = item.animeId.ifBlank { item.videoId.substringBefore("-ep") }
-                val matchingAnime = libraryAnimeList.find { it.id == resolvedAnimeId }
-                val matchingDownload = downloadsList.find { it.animeId == resolvedAnimeId }
-                val title = item.animeTitle.ifBlank {
-                    matchingAnime?.title ?: matchingDownload?.animeTitle ?: "Episode ${item.videoId}"
-                }
-                title.contains(searchQuery, ignoreCase = true) || item.videoId.contains(searchQuery, ignoreCase = true)
+    val filteredDownloads = remember(downloadsList, searchQuery, downloadFilter) {
+        downloadsList.filter { dl ->
+            val matchesQuery = searchQuery.isBlank() || dl.animeTitle.contains(searchQuery, ignoreCase = true)
+            val matchesStatus = when (downloadFilter) {
+                "completed" -> dl.status == "COMPLETED"
+                "active" -> dl.status != "COMPLETED"
+                else -> true
             }
+            matchesQuery && matchesStatus
         }
     }
 
-    // Download storage stats
+    val filteredHistory = remember(historyList, searchQuery, historyFilter, libraryAnimeList, downloadsList) {
+        historyList.filter { item ->
+            val resolvedAnimeId = item.animeId.ifBlank { item.videoId.substringBefore("-ep") }
+            val matchingAnime = libraryAnimeList.find { it.id == resolvedAnimeId }
+            val matchingDownload = downloadsList.find { it.animeId == resolvedAnimeId }
+            val title = item.animeTitle.ifBlank {
+                matchingAnime?.title ?: matchingDownload?.animeTitle ?: "Episode ${item.videoId}"
+            }
+            val matchesQuery = searchQuery.isBlank() ||
+                title.contains(searchQuery, ignoreCase = true) ||
+                item.videoId.contains(searchQuery, ignoreCase = true)
+            val isHindi = resolvedAnimeId.startsWith("hindi_") || item.videoId.startsWith("hindi_")
+            val progressFrac = if (item.duration > 0f) (item.progressTime / item.duration).coerceIn(0f, 1f) else 0f
+            val isCompleted = item.isWatched || progressFrac >= 0.85f
+            val matchesFilter = when (historyFilter) {
+                "hindi" -> isHindi
+                "completed" -> isCompleted
+                "in_progress" -> !isCompleted
+                else -> true
+            }
+            matchesQuery && matchesFilter
+        }
+    }
+
     val completedDownloads = remember(downloadsList) { downloadsList.filter { it.status == "COMPLETED" } }
     val totalDownloadBytes = remember(completedDownloads) { completedDownloads.sumOf { it.downloadedBytes } }
 
@@ -132,72 +137,90 @@ fun LibraryScreen(
             .fillMaxSize()
             .padding(horizontal = 16.dp)
     ) {
-        Spacer(modifier = Modifier.height(20.dp))
+        Spacer(modifier = Modifier.height(6.dp))
 
-        // Header Title
+        // Header Row
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                text = "My Library",
-                style = MaterialTheme.typography.headlineMedium,
+                text = "Library",
+                fontSize = 20.sp,
                 fontWeight = FontWeight.ExtraBold,
-                color = Color.White
+                color = colors.onSurface
             )
 
-            // Dynamic count badge
             val activeTabCount = when (selectedTab) {
                 0 -> filteredWatchlist.size
                 1 -> filteredDownloads.size
                 else -> filteredHistory.size
             }
             Surface(
-                shape = RoundedCornerShape(12.dp),
-                color = CinemaElevated,
-                border = androidx.compose.foundation.BorderStroke(1.dp, CinemaBorder)
+                shape = RoundedCornerShape(99.dp),
+                color = colors.primaryContainer
             ) {
                 Text(
                     text = when (selectedTab) {
-                        0 -> "$activeTabCount anime"
+                        0 -> "$activeTabCount saved"
                         1 -> "$activeTabCount files"
-                        else -> "$activeTabCount watched"
+                        else -> "$activeTabCount sessions"
                     },
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
                     fontSize = 11.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = CinemaAccent
+                    fontWeight = FontWeight.Bold,
+                    color = colors.onPrimaryContainer
                 )
             }
         }
 
-        Spacer(modifier = Modifier.height(14.dp))
+        Spacer(modifier = Modifier.height(10.dp))
 
-        // In-Library Real-Time Search Bar
-        OutlinedTextField(
+        // Stitch Segmented Pill Switcher
+        NovaSegmentedTabs(
+            options = listOf(
+                "Watchlist (${libraryAnimeList.size})",
+                "Downloads (${downloadsList.size})",
+                "History (${historyList.size})"
+            ),
+            selectedIndex = selectedTab,
+            onSelect = { index ->
+                if (selectedTab != index) {
+                    haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
+                    selectedTab = index
+                }
+            }
+        )
+
+        Spacer(modifier = Modifier.height(10.dp))
+
+        // Compact Search Bar
+        TextField(
             value = searchQuery,
             onValueChange = { searchQuery = it },
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(14.dp)),
+                .clip(RoundedCornerShape(12.dp))
+                .background(colors.surfaceContainerHigh)
+                .border(1.dp, colors.outlineVariant, RoundedCornerShape(12.dp)),
             placeholder = {
                 Text(
                     text = when (selectedTab) {
-                        0 -> "Search watchlist..."
-                        1 -> "Search downloads..."
-                        else -> "Search watch history..."
+                        0 -> "Filter watchlist..."
+                        1 -> "Filter downloads..."
+                        else -> "Filter history..."
                     },
-                    color = Color.White.copy(alpha = 0.4f),
-                    fontSize = 13.sp
+                    color = colors.onSurfaceVariant,
+                    fontSize = 13.5.sp
                 )
             },
             leadingIcon = {
                 Icon(
                     imageVector = Icons.Filled.Search,
                     contentDescription = "Search",
-                    tint = CinemaAccent,
-                    modifier = Modifier.size(20.dp)
+                    tint = colors.onSurfaceVariant,
+                    modifier = Modifier.size(19.dp)
                 )
             },
             trailingIcon = {
@@ -206,84 +229,37 @@ fun LibraryScreen(
                         Icon(
                             imageVector = Icons.Filled.Close,
                             contentDescription = "Clear",
-                            tint = Color.White.copy(alpha = 0.6f),
+                            tint = colors.onSurfaceVariant,
                             modifier = Modifier.size(18.dp)
                         )
                     }
                 }
             },
             singleLine = true,
-            colors = OutlinedTextFieldDefaults.colors(
-                focusedContainerColor = CinemaElevated,
-                unfocusedContainerColor = CinemaElevated,
-                focusedBorderColor = CinemaAccent.copy(alpha = 0.8f),
-                unfocusedBorderColor = CinemaBorder,
-                focusedTextColor = Color.White,
-                unfocusedTextColor = Color.White
+            colors = TextFieldDefaults.colors(
+                focusedContainerColor = Color.Transparent,
+                unfocusedContainerColor = Color.Transparent,
+                focusedIndicatorColor = Color.Transparent,
+                unfocusedIndicatorColor = Color.Transparent,
+                focusedTextColor = colors.onSurface,
+                unfocusedTextColor = colors.onSurface,
+                cursorColor = colors.primary
             )
         )
 
-        Spacer(modifier = Modifier.height(14.dp))
+        Spacer(modifier = Modifier.height(12.dp))
 
-        // Modern 3-Tab Selector
-        val tabTitles = listOf(
-            "Watchlist (${libraryAnimeList.size})",
-            "Downloads (${downloadsList.size})",
-            "History (${historyList.size})"
-        )
-
-        TabRow(
-            selectedTabIndex = selectedTab,
-            containerColor = Color.Transparent,
-            contentColor = CinemaAccent,
-            indicator = { tabPositions ->
-                if (selectedTab < tabPositions.size) {
-                    TabRowDefaults.SecondaryIndicator(
-                        Modifier.tabIndicatorOffset(tabPositions[selectedTab]),
-                        height = 3.dp,
-                        color = CinemaAccent
-                    )
-                }
-            },
-            divider = { HorizontalDivider(color = CinemaBorder) }
-        ) {
-            tabTitles.forEachIndexed { index, title ->
-                Tab(
-                    selected = selectedTab == index,
-                    onClick = {
-                        if (selectedTab != index) {
-                            haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
-                            selectedTab = index
-                        }
-                    },
-                    text = {
-                        Text(
-                            text = title,
-                            fontSize = 13.sp,
-                            fontWeight = if (selectedTab == index) FontWeight.Bold else FontWeight.Normal,
-                            color = if (selectedTab == index) Color.White else Color.White.copy(alpha = 0.5f)
-                        )
-                    }
-                )
-            }
-        }
-
-        Spacer(modifier = Modifier.height(14.dp))
-
-        // Content Based on Selected Tab
         when (selectedTab) {
             // TAB 0: WATCHLIST
             0 -> {
                 Column(modifier = Modifier.fillMaxSize()) {
-                    // Status Filter Chips Row & Sort Button
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(bottom = 12.dp),
+                            .padding(bottom = 10.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        // Filter Chips
                         Row(
                             modifier = Modifier
                                 .weight(1f)
@@ -292,41 +268,40 @@ fun LibraryScreen(
                         ) {
                             StatusFilterChip("All", watchlistFilter == "all") { watchlistFilter = "all" }
                             StatusFilterChip("Watching", watchlistFilter == "watching") { watchlistFilter = "watching" }
-                            StatusFilterChip("Plan to Watch", watchlistFilter == "plan_to_watch") { watchlistFilter = "plan_to_watch" }
+                            StatusFilterChip("Plan", watchlistFilter == "plan_to_watch") { watchlistFilter = "plan_to_watch" }
                             StatusFilterChip("Completed", watchlistFilter == "completed") { watchlistFilter = "completed" }
                         }
 
-                        // Sort Button
                         Box {
                             IconButton(
                                 onClick = { showSortMenu = !showSortMenu },
-                                modifier = Modifier.bounceClick { showSortMenu = !showSortMenu }
+                                modifier = Modifier.size(36.dp)
                             ) {
                                 Icon(
                                     imageVector = Icons.AutoMirrored.Filled.Sort,
                                     contentDescription = "Sort",
-                                    tint = if (sortBy != "recent") CinemaAccent else Color.White.copy(alpha = 0.7f),
+                                    tint = if (sortBy != "recent") colors.primary else colors.onSurfaceVariant,
                                     modifier = Modifier.size(20.dp)
                                 )
                             }
                             DropdownMenu(
                                 expanded = showSortMenu,
                                 onDismissRequest = { showSortMenu = false },
-                                modifier = Modifier.background(CinemaElevated)
+                                modifier = Modifier.background(colors.surfaceContainerHigh)
                             ) {
                                 DropdownMenuItem(
-                                    text = { Text("Recently Updated", color = Color.White, fontSize = 13.sp) },
-                                    leadingIcon = { if (sortBy == "recent") Icon(Icons.Filled.Check, null, tint = CinemaAccent) },
+                                    text = { Text("Recently Updated", color = colors.onSurface, fontSize = 13.sp) },
+                                    leadingIcon = { if (sortBy == "recent") Icon(Icons.Filled.Check, null, tint = colors.primary) },
                                     onClick = { sortBy = "recent"; showSortMenu = false }
                                 )
                                 DropdownMenuItem(
-                                    text = { Text("Anime Title (A-Z)", color = Color.White, fontSize = 13.sp) },
-                                    leadingIcon = { if (sortBy == "title") Icon(Icons.Filled.Check, null, tint = CinemaAccent) },
+                                    text = { Text("Title (A-Z)", color = colors.onSurface, fontSize = 13.sp) },
+                                    leadingIcon = { if (sortBy == "title") Icon(Icons.Filled.Check, null, tint = colors.primary) },
                                     onClick = { sortBy = "title"; showSortMenu = false }
                                 )
                                 DropdownMenuItem(
-                                    text = { Text("Watch Progress", color = Color.White, fontSize = 13.sp) },
-                                    leadingIcon = { if (sortBy == "progress") Icon(Icons.Filled.Check, null, tint = CinemaAccent) },
+                                    text = { Text("Progress", color = colors.onSurface, fontSize = 13.sp) },
+                                    leadingIcon = { if (sortBy == "progress") Icon(Icons.Filled.Check, null, tint = colors.primary) },
                                     onClick = { sortBy = "progress"; showSortMenu = false }
                                 )
                             }
@@ -336,19 +311,35 @@ fun LibraryScreen(
                     if (filteredWatchlist.isEmpty()) {
                         EmptyState(
                             icon = Icons.Filled.Movie,
-                            title = if (searchQuery.isNotBlank()) "No anime match: $searchQuery" else "Your Watchlist is empty",
-                            subtitle = if (searchQuery.isNotBlank()) "Try another keyword or change your status filter." else "Browse anime and tap 'Add to Library' to save them here."
+                            title = if (searchQuery.isNotBlank()) "No matches for \"$searchQuery\"" else "Your watchlist is empty",
+                            subtitle = if (searchQuery.isNotBlank()) "Try another search or status filter." else "Open any anime and tap Save to add it here."
                         )
                     } else {
                         LazyColumn(
                             modifier = Modifier.fillMaxSize(),
                             verticalArrangement = Arrangement.spacedBy(10.dp),
-                            contentPadding = PaddingValues(bottom = 90.dp)
+                            contentPadding = PaddingValues(bottom = 28.dp)
                         ) {
                             items(filteredWatchlist, key = { it.id }) { anime ->
+                                val isHindi = anime.id.startsWith("hindi_") || anime.provider?.startsWith("hindi_meta:") == true
                                 EnhancedLibraryCard(
                                     anime = anime,
                                     onClick = { onAnimeClick(anime.id, anime.title, anime.poster ?: "") },
+                                    onLongClick = {
+                                        val decodedHindi = if (isHindi) {
+                                            com.example.novastreammobile.data.hindi.HindiAnimeRepository.decodeProviderMeta(anime.provider)
+                                                ?: com.example.novastreammobile.data.local.UserPreferences.getHindiItemMeta(context, anime.id)
+                                        } else null
+                                        contextMenuTarget = AnimeContextMenuTarget(
+                                            animeId = anime.id,
+                                            title = anime.title,
+                                            subtitle = if (anime.totalEpisodes > 0) "Ep ${anime.watchedEpisodes}/${anime.totalEpisodes}" else "In Watchlist",
+                                            posterUrl = anime.poster,
+                                            totalEpisodes = anime.totalEpisodes,
+                                            isHindi = isHindi,
+                                            hindiItem = decodedHindi
+                                        )
+                                    },
                                     onStatusClick = { statusMenuAnime = anime },
                                     onDelete = {
                                         viewModel.deleteAnime(anime.id)
@@ -368,15 +359,14 @@ fun LibraryScreen(
                         EmptyState(
                             icon = Icons.Filled.Download,
                             title = "No offline downloads yet",
-                            subtitle = "Download episodes from Anime Details to watch anytime without internet."
+                            subtitle = "Save episodes from an anime detail page to watch offline."
                         )
                     } else {
                         LazyColumn(
                             modifier = Modifier.fillMaxSize(),
-                            verticalArrangement = Arrangement.spacedBy(12.dp),
-                            contentPadding = PaddingValues(bottom = 90.dp)
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                            contentPadding = PaddingValues(bottom = 28.dp)
                         ) {
-                            // Storage Summary Header Card
                             item {
                                 StorageSummaryCard(
                                     episodeCount = completedDownloads.size,
@@ -384,13 +374,24 @@ fun LibraryScreen(
                                     onDeleteAll = { showDeleteAllDownloadsDialog = true }
                                 )
                             }
-
+                            item {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .horizontalScroll(rememberScrollState()),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    StatusFilterChip("All", downloadFilter == "all") { downloadFilter = "all" }
+                                    StatusFilterChip("Ready", downloadFilter == "completed") { downloadFilter = "completed" }
+                                    StatusFilterChip("Active / Failed", downloadFilter == "active") { downloadFilter = "active" }
+                                }
+                            }
                             if (filteredDownloads.isEmpty()) {
                                 item {
                                     EmptyState(
                                         icon = Icons.Filled.SearchOff,
-                                        title = "No downloads match: $searchQuery",
-                                        subtitle = "Clear your search query to see all downloaded episodes."
+                                        title = "No matching downloads",
+                                        subtitle = "Clear your filter to see all saved episodes."
                                     )
                                 }
                             } else {
@@ -405,25 +406,22 @@ fun LibraryScreen(
                                                 download.filePath
                                             )
                                         },
-                                        onPause = {
-                                            EpisodeDownloadManager.pauseDownload(context, download.id)
-                                        },
-                                        onResume = {
-                                            EpisodeDownloadManager.resumeDownload(context, download.id)
-                                        },
-                                        onCancel = {
-                                            EpisodeDownloadManager.cancelDownload(context, download.id)
-                                        },
-                                        onDelete = {
-                                            EpisodeDownloadManager.deleteDownload(context, download.id)
-                                        },
+                                        onPause = { EpisodeDownloadManager.pauseDownload(context, download.id) },
+                                        onResume = { EpisodeDownloadManager.resumeDownload(context, download.id) },
+                                        onCancel = { EpisodeDownloadManager.cancelDownload(context, download.id) },
+                                        onDelete = { EpisodeDownloadManager.deleteDownload(context, download.id) },
                                         onRetry = {
+                                            val seasonNum = EpisodeDownloadManager.parseSeasonFromDownloadId(download.id)
+                                            val pageHint = com.example.novastreammobile.data.local.UserPreferences.getDownloadPageHint(context, download.id)
                                             NovaStreamDownloadService.startDownload(
                                                 context = context,
                                                 animeId = download.animeId,
                                                 animeTitle = download.animeTitle,
                                                 episodeNumber = download.episodeNumber,
-                                                posterUrl = download.posterUrl
+                                                posterUrl = download.posterUrl,
+                                                audioLanguage = if (download.animeId.startsWith("hindi_")) "hi-IN" else com.example.novastreammobile.data.local.UserPreferences.getPreferredAudioLanguage(context),
+                                                episodePageUrl = pageHint,
+                                                seasonNumber = seasonNum
                                             )
                                         }
                                     )
@@ -441,10 +439,22 @@ fun LibraryScreen(
                         EmptyState(
                             icon = Icons.Filled.Schedule,
                             title = "No watch history",
-                            subtitle = "Anime episodes you watch will automatically appear here with saved progress."
+                            subtitle = "Episodes you watch automatically save your progress here."
                         )
                     } else {
-                        // Clear History Header Action
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState())
+                                .padding(bottom = 8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            StatusFilterChip("All", historyFilter == "all") { historyFilter = "all" }
+                            StatusFilterChip("Completed", historyFilter == "completed") { historyFilter = "completed" }
+                            StatusFilterChip("In Progress", historyFilter == "in_progress") { historyFilter = "in_progress" }
+                            StatusFilterChip("Hindi", historyFilter == "hindi") { historyFilter = "hindi" }
+                        }
+
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -453,14 +463,14 @@ fun LibraryScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = "${filteredHistory.size} recorded sessions",
+                                text = "${filteredHistory.size} watched",
                                 fontSize = 12.sp,
-                                color = Color.White.copy(alpha = 0.5f),
+                                color = colors.onSurfaceVariant,
                                 fontWeight = FontWeight.Medium
                             )
                             TextButton(
                                 onClick = { showClearHistoryDialog = true },
-                                colors = ButtonDefaults.textButtonColors(contentColor = Color(0xFFEF4444))
+                                colors = ButtonDefaults.textButtonColors(contentColor = colors.error)
                             ) {
                                 Icon(
                                     imageVector = Icons.Filled.DeleteSweep,
@@ -475,14 +485,14 @@ fun LibraryScreen(
                         if (filteredHistory.isEmpty()) {
                             EmptyState(
                                 icon = Icons.Filled.SearchOff,
-                                title = "No history matches: $searchQuery",
-                                subtitle = "Clear your search query to see full watch history."
+                                title = "No history matches",
+                                subtitle = "Try clearing your search or status filter."
                             )
                         } else {
                             LazyColumn(
                                 modifier = Modifier.fillMaxSize(),
                                 verticalArrangement = Arrangement.spacedBy(10.dp),
-                                contentPadding = PaddingValues(bottom = 90.dp)
+                                contentPadding = PaddingValues(bottom = 28.dp)
                             ) {
                                 items(filteredHistory, key = { it.videoId }) { item ->
                                     val resolvedAnimeId = item.animeId.ifBlank { item.videoId.substringBefore("-ep") }
@@ -522,22 +532,24 @@ fun LibraryScreen(
         }
     }
 
-    // Status Change Dialog for Watchlist Item
+    // Status Change Dialog
     statusMenuAnime?.let { anime ->
         AlertDialog(
             onDismissRequest = { statusMenuAnime = null },
-            containerColor = Color(0xFF0E0F17),
+            containerColor = colors.surfaceContainerLow,
             title = {
                 Text(
-                    text = "Manage: ${anime.title}",
+                    text = anime.title,
                     fontWeight = FontWeight.Bold,
-                    color = Color.White,
-                    fontSize = 16.sp
+                    color = colors.onSurface,
+                    fontSize = 16.sp,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
                 )
             },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Change watch status:", color = Color.White.copy(alpha = 0.6f), fontSize = 13.sp)
+                    Text("Watch status:", color = colors.onSurfaceVariant, fontSize = 13.sp)
 
                     listOf(
                         "watching" to "Watching",
@@ -546,12 +558,9 @@ fun LibraryScreen(
                     ).forEach { (statusKey, label) ->
                         val isSelected = anime.status.equals(statusKey, ignoreCase = true)
                         Surface(
-                            shape = RoundedCornerShape(10.dp),
-                            color = if (isSelected) CinemaAccent.copy(alpha = 0.2f) else Color(0x22141522),
-                            border = androidx.compose.foundation.BorderStroke(
-                                1.dp,
-                                if (isSelected) CinemaAccent else CinemaBorder
-                            ),
+                            shape = RoundedCornerShape(12.dp),
+                            color = if (isSelected) colors.primaryContainer else colors.surfaceContainerHigh,
+                            border = BorderStroke(1.dp, if (isSelected) colors.primary else colors.outlineVariant),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clickable {
@@ -569,7 +578,7 @@ fun LibraryScreen(
                             ) {
                                 Text(
                                     text = label,
-                                    color = if (isSelected) CinemaAccent else Color.White,
+                                    color = if (isSelected) colors.onPrimaryContainer else colors.onSurface,
                                     fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
                                     fontSize = 14.sp
                                 )
@@ -577,7 +586,7 @@ fun LibraryScreen(
                                     Icon(
                                         imageVector = Icons.Filled.Check,
                                         contentDescription = "Selected",
-                                        tint = CinemaAccent,
+                                        tint = colors.onPrimaryContainer,
                                         modifier = Modifier.size(18.dp)
                                     )
                                 }
@@ -587,11 +596,10 @@ fun LibraryScreen(
 
                     Spacer(modifier = Modifier.height(4.dp))
 
-                    // Remove from Library Option
                     Surface(
-                        shape = RoundedCornerShape(10.dp),
-                        color = Color(0x15EF4444),
-                        border = androidx.compose.foundation.BorderStroke(1.dp, Color(0x33EF4444)),
+                        shape = RoundedCornerShape(12.dp),
+                        color = colors.error.copy(alpha = 0.12f),
+                        border = BorderStroke(1.dp, colors.error.copy(alpha = 0.35f)),
                         modifier = Modifier
                             .fillMaxWidth()
                             .clickable {
@@ -610,12 +618,12 @@ fun LibraryScreen(
                             Icon(
                                 imageVector = Icons.Filled.Delete,
                                 contentDescription = "Delete",
-                                tint = Color(0xFFEF4444),
+                                tint = colors.error,
                                 modifier = Modifier.size(18.dp)
                             )
                             Text(
                                 text = "Remove from Library",
-                                color = Color(0xFFEF4444),
+                                color = colors.error,
                                 fontWeight = FontWeight.SemiBold,
                                 fontSize = 14.sp
                             )
@@ -625,24 +633,21 @@ fun LibraryScreen(
             },
             confirmButton = {
                 TextButton(onClick = { statusMenuAnime = null }) {
-                    Text("Close", color = Color.White.copy(alpha = 0.7f))
+                    Text("Close", color = colors.onSurface)
                 }
             }
         )
     }
 
-    // Clear All History Confirmation Dialog
     if (showClearHistoryDialog) {
         AlertDialog(
             onDismissRequest = { showClearHistoryDialog = false },
-            containerColor = Color(0xFF0E0F17),
-            title = {
-                Text("Clear Watch History?", fontWeight = FontWeight.Bold, color = Color.White)
-            },
+            containerColor = colors.surfaceContainerLow,
+            title = { Text("Clear Watch History?", fontWeight = FontWeight.Bold, color = colors.onSurface) },
             text = {
                 Text(
-                    "This will erase your watch positions and recently played episode log. Anime in your Watchlist will not be affected.",
-                    color = Color.White.copy(alpha = 0.7f),
+                    "This erases your watch positions and recently played log. Your Watchlist is kept safe.",
+                    color = colors.onSurfaceVariant,
                     fontSize = 13.sp
                 )
             },
@@ -653,31 +658,29 @@ fun LibraryScreen(
                         showClearHistoryDialog = false
                         Toast.makeText(context, "Watch history cleared", Toast.LENGTH_SHORT).show()
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFEF4444))
+                    colors = ButtonDefaults.buttonColors(containerColor = colors.error, contentColor = Color.White),
+                    shape = RoundedCornerShape(99.dp)
                 ) {
-                    Text("Clear All", color = Color.White, fontWeight = FontWeight.Bold)
+                    Text("Clear All", fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showClearHistoryDialog = false }) {
-                    Text("Cancel", color = Color.White.copy(alpha = 0.7f))
+                    Text("Cancel", color = colors.onSurface)
                 }
             }
         )
     }
 
-    // Delete All Downloads Confirmation Dialog
     if (showDeleteAllDownloadsDialog) {
         AlertDialog(
             onDismissRequest = { showDeleteAllDownloadsDialog = false },
-            containerColor = Color(0xFF0E0F17),
-            title = {
-                Text("Delete All Downloads?", fontWeight = FontWeight.Bold, color = Color.White)
-            },
+            containerColor = colors.surfaceContainerLow,
+            title = { Text("Delete All Downloads?", fontWeight = FontWeight.Bold, color = colors.onSurface) },
             text = {
                 Text(
-                    "This will permanently delete all ${completedDownloads.size} downloaded offline episodes (${formatStorageSize(totalDownloadBytes)}) and free up disk space.",
-                    color = Color.White.copy(alpha = 0.7f),
+                    "This deletes all ${completedDownloads.size} saved episodes (${formatStorageSize(totalDownloadBytes)}) from your device.",
+                    color = colors.onSurfaceVariant,
                     fontSize = 13.sp
                 )
             },
@@ -688,23 +691,31 @@ fun LibraryScreen(
                         showDeleteAllDownloadsDialog = false
                         Toast.makeText(context, "All downloaded episodes deleted", Toast.LENGTH_SHORT).show()
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFEF4444))
+                    colors = ButtonDefaults.buttonColors(containerColor = colors.error, contentColor = Color.White),
+                    shape = RoundedCornerShape(99.dp)
                 ) {
-                    Text("Delete All", color = Color.White, fontWeight = FontWeight.Bold)
+                    Text("Delete All", fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showDeleteAllDownloadsDialog = false }) {
-                    Text("Cancel", color = Color.White.copy(alpha = 0.7f))
+                    Text("Cancel", color = colors.onSurface)
                 }
             }
         )
     }
-}
 
-// -------------------------------------------------------------------------
-// Helper Composables
-// -------------------------------------------------------------------------
+    contextMenuTarget?.let { target ->
+        NovaAnimeContextMenu(
+            target = target,
+            onDismiss = { contextMenuTarget = null },
+            onOpenDetails = { onAnimeClick(target.animeId, target.title, target.posterUrl.orEmpty()) },
+            onPlayEpisode = { ep, seekMs ->
+                onPlayEpisode(target.animeId, target.title, ep, target.posterUrl, seekMs)
+            }
+        )
+    }
+}
 
 @Composable
 fun StatusFilterChip(
@@ -712,21 +723,19 @@ fun StatusFilterChip(
     selected: Boolean,
     onClick: () -> Unit
 ) {
+    val colors = NovaTheme.colors
     Surface(
-        shape = RoundedCornerShape(20.dp),
-        color = if (selected) CinemaAccent else CinemaElevated,
-        border = androidx.compose.foundation.BorderStroke(
-            1.dp,
-            if (selected) CinemaAccent else CinemaBorder
-        ),
+        shape = RoundedCornerShape(99.dp),
+        color = if (selected) colors.primaryContainer else colors.surfaceContainerLow,
+        border = BorderStroke(1.dp, if (selected) colors.primary else colors.outlineVariant),
         modifier = Modifier.bounceClick(onClick = onClick)
     ) {
         Text(
             text = label,
-            modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp),
-            fontSize = 11.5.sp,
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+            fontSize = 12.sp,
             fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-            color = if (selected) Color.White else Color.White.copy(alpha = 0.75f)
+            color = if (selected) colors.onPrimaryContainer else colors.onSurface
         )
     }
 }
@@ -735,16 +744,18 @@ fun StatusFilterChip(
 fun EnhancedLibraryCard(
     anime: AnimeEntity,
     onClick: () -> Unit,
+    onLongClick: (() -> Unit)? = null,
     onStatusClick: () -> Unit,
     onDelete: () -> Unit
 ) {
-    Card(
+    val colors = NovaTheme.colors
+    Surface(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick),
+            .bounceClick(onLongClick = onLongClick, onClick = onClick),
         shape = RoundedCornerShape(14.dp),
-        colors = CardDefaults.cardColors(containerColor = CinemaElevated),
-        border = androidx.compose.foundation.BorderStroke(1.dp, CinemaBorder)
+        color = colors.surfaceContainerLow,
+        border = BorderStroke(1.dp, colors.outlineVariant)
     ) {
         Row(
             modifier = Modifier
@@ -752,41 +763,35 @@ fun EnhancedLibraryCard(
                 .padding(12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            // Poster
             AsyncImage(
                 model = anime.poster,
                 contentDescription = anime.title,
                 modifier = Modifier
-                    .width(68.dp)
-                    .height(96.dp)
-                    .clip(RoundedCornerShape(10.dp)),
+                    .width(64.dp)
+                    .height(92.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .border(1.dp, colors.outlineVariant, RoundedCornerShape(8.dp)),
                 contentScale = ContentScale.Crop
             )
 
-            Spacer(modifier = Modifier.width(14.dp))
+            Spacer(modifier = Modifier.width(12.dp))
 
-            // Details
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .padding(end = 4.dp)
-            ) {
+            Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = anime.title.trim().takeIf { it.isNotBlank() && !it.equals("null", ignoreCase = true) } ?: "Unknown Anime",
                     fontWeight = FontWeight.Bold,
-                    color = Color.White,
-                    fontSize = 15.sp,
+                    color = colors.onSurface,
+                    fontSize = 14.5.sp,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
 
                 Spacer(modifier = Modifier.height(6.dp))
 
-                // Status pill badge
-                val (statusLabel, statusColor) = when (anime.status.lowercase()) {
-                    "watching" -> "Watching" to CinemaAccent
-                    "completed" -> "Completed" to Color(0xFF10B981)
-                    else -> "Plan to Watch" to Color(0xFFF59E0B)
+                val (statusLabel, badgeBg, badgeFg) = when (anime.status.lowercase()) {
+                    "watching" -> Triple("Watching", colors.primaryContainer, colors.onPrimaryContainer)
+                    "completed" -> Triple("Completed", colors.tertiaryContainer, colors.onTertiaryContainer)
+                    else -> Triple("Plan to Watch", colors.surfaceContainerHigh, colors.onSurfaceVariant)
                 }
 
                 Row(
@@ -794,70 +799,73 @@ fun EnhancedLibraryCard(
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     Surface(
-                        shape = RoundedCornerShape(6.dp),
-                        color = statusColor.copy(alpha = 0.15f),
-                        border = androidx.compose.foundation.BorderStroke(1.dp, statusColor.copy(alpha = 0.4f)),
+                        shape = RoundedCornerShape(99.dp),
+                        color = badgeBg,
                         modifier = Modifier.clickable(onClick = onStatusClick)
                     ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(6.dp)
-                                    .clip(CircleShape)
-                                    .background(statusColor)
-                            )
-                            Spacer(modifier = Modifier.width(5.dp))
-                            Text(
-                                text = statusLabel,
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = statusColor
-                            )
-                        }
+                        Text(
+                            text = statusLabel,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = badgeFg,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                        )
                     }
 
-                    anime.provider?.let { prov ->
-                        Text(
-                            text = "•  $prov",
-                            fontSize = 11.sp,
-                            color = Color.White.copy(alpha = 0.4f)
-                        )
+                    val isHindiItem = anime.id.startsWith("hindi_") || anime.provider?.startsWith("hindi_meta:") == true
+                    if (isHindiItem) {
+                        Surface(
+                            shape = RoundedCornerShape(99.dp),
+                            color = colors.secondaryContainer
+                        ) {
+                            Text(
+                                text = "Hindi",
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = colors.onSecondaryContainer,
+                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                            )
+                        }
                     }
                 }
 
                 Spacer(modifier = Modifier.height(8.dp))
 
-                // Progress Info & Bar
                 val progressFraction = if (anime.totalEpisodes > 0) {
                     (anime.watchedEpisodes.toFloat() / anime.totalEpisodes).coerceIn(0f, 1f)
-                } else {
-                    0f
-                }
+                } else 0f
+                val remainingEps = if (anime.totalEpisodes > 0) (anime.totalEpisodes - anime.watchedEpisodes).coerceAtLeast(0) else 0
+                val remainingLabel = if (anime.totalEpisodes > 0 && remainingEps > 0) {
+                    formatRemainingWatchTime(remainingEps)
+                } else null
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = if (anime.totalEpisodes > 0) {
-                            "Episode ${anime.watchedEpisodes} / ${anime.totalEpisodes}"
-                        } else {
-                            "Episode ${anime.watchedEpisodes}"
-                        },
-                        fontSize = 11.sp,
-                        color = Color.White.copy(alpha = 0.6f)
+                        text = if (anime.totalEpisodes > 0) "Ep ${anime.watchedEpisodes} / ${anime.totalEpisodes}" else "Ep ${anime.watchedEpisodes}",
+                        fontSize = 11.5.sp,
+                        color = colors.onSurfaceVariant
                     )
                     if (anime.totalEpisodes > 0) {
                         Text(
                             text = "${(progressFraction * 100).toInt()}%",
-                            fontSize = 11.sp,
+                            fontSize = 11.5.sp,
                             fontWeight = FontWeight.Bold,
-                            color = CinemaAccent
+                            color = colors.primary
                         )
                     }
+                }
+
+                if (remainingLabel != null) {
+                    Text(
+                        text = remainingLabel,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = colors.onSurfaceVariant.copy(alpha = 0.85f)
+                    )
                 }
 
                 Spacer(modifier = Modifier.height(4.dp))
@@ -867,22 +875,21 @@ fun EnhancedLibraryCard(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(4.dp)
-                        .clip(RoundedCornerShape(2.dp)),
-                    color = CinemaAccent,
-                    trackColor = Color(0x335E6AD2)
+                        .clip(RoundedCornerShape(99.dp)),
+                    color = colors.primary,
+                    trackColor = colors.surfaceContainerHighest
                 )
             }
 
-            // Quick Actions: Status menu & Delete
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(4.dp)
+                verticalArrangement = Arrangement.spacedBy(2.dp)
             ) {
                 IconButton(onClick = onStatusClick, modifier = Modifier.size(32.dp)) {
                     Icon(
                         imageVector = Icons.Filled.MoreVert,
                         contentDescription = "Manage",
-                        tint = Color.White.copy(alpha = 0.6f),
+                        tint = colors.onSurfaceVariant,
                         modifier = Modifier.size(18.dp)
                     )
                 }
@@ -890,7 +897,7 @@ fun EnhancedLibraryCard(
                     Icon(
                         imageVector = Icons.Filled.Delete,
                         contentDescription = "Remove",
-                        tint = Color.White.copy(alpha = 0.35f),
+                        tint = colors.onSurfaceVariant.copy(alpha = 0.65f),
                         modifier = Modifier.size(18.dp)
                     )
                 }
@@ -899,19 +906,37 @@ fun EnhancedLibraryCard(
     }
 }
 
+/**
+ * #271: Computes formatted remaining watch time pill (e.g. "7 eps left · ~2h 48m").
+ */
+internal fun formatRemainingWatchTime(remainingEpisodes: Int, minutesPerEpisode: Int = 24): String {
+    if (remainingEpisodes <= 0) return "Completed"
+    val totalMins = remainingEpisodes * minutesPerEpisode
+    val hours = totalMins / 60
+    val mins = totalMins % 60
+    val epWord = if (remainingEpisodes == 1) "1 ep left" else "$remainingEpisodes eps left"
+    val timeText = when {
+        hours > 0 && mins > 0 -> "~${hours}h ${mins}m"
+        hours > 0 -> "~${hours}h"
+        else -> "~${mins}m"
+    }
+    return "$epWord · $timeText"
+}
+
 @Composable
 fun StorageSummaryCard(
     episodeCount: Int,
     totalBytes: Long,
     onDeleteAll: () -> Unit
 ) {
-    Card(
+    val colors = NovaTheme.colors
+    Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = CinemaElevated),
-        border = androidx.compose.foundation.BorderStroke(1.dp, CinemaBorder)
+        color = colors.surfaceContainerLow,
+        border = BorderStroke(1.dp, colors.outlineVariant)
     ) {
-        Column(modifier = Modifier.padding(16.dp)) {
+        Column(modifier = Modifier.padding(14.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -922,13 +947,13 @@ fun StorageSummaryCard(
                         modifier = Modifier
                             .size(38.dp)
                             .clip(RoundedCornerShape(10.dp))
-                            .background(CinemaAccent.copy(alpha = 0.15f)),
+                            .background(colors.primaryContainer),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
                             imageVector = Icons.Filled.SdStorage,
                             contentDescription = null,
-                            tint = CinemaAccent,
+                            tint = colors.onPrimaryContainer,
                             modifier = Modifier.size(20.dp)
                         )
                     }
@@ -938,12 +963,12 @@ fun StorageSummaryCard(
                             text = "Offline Storage",
                             fontSize = 14.sp,
                             fontWeight = FontWeight.Bold,
-                            color = Color.White
+                            color = colors.onSurface
                         )
                         Text(
                             text = "$episodeCount saved episodes",
                             fontSize = 12.sp,
-                            color = Color.White.copy(alpha = 0.5f)
+                            color = colors.onSurfaceVariant
                         )
                     }
                 }
@@ -952,29 +977,21 @@ fun StorageSummaryCard(
                     text = formatStorageSize(totalBytes),
                     fontSize = 16.sp,
                     fontWeight = FontWeight.ExtraBold,
-                    color = CinemaAccent
+                    color = colors.primary
                 )
             }
 
-            Spacer(modifier = Modifier.height(14.dp))
-            HorizontalDivider(color = CinemaBorder)
-            Spacer(modifier = Modifier.height(10.dp))
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = "High-speed encrypted local storage",
-                    fontSize = 11.sp,
-                    color = Color.White.copy(alpha = 0.4f)
-                )
-
-                if (episodeCount > 0) {
+            if (episodeCount > 0) {
+                Spacer(modifier = Modifier.height(10.dp))
+                HorizontalDivider(color = colors.outlineVariant)
+                Spacer(modifier = Modifier.height(6.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End
+                ) {
                     TextButton(
                         onClick = onDeleteAll,
-                        colors = ButtonDefaults.textButtonColors(contentColor = Color(0xFFEF4444)),
+                        colors = ButtonDefaults.textButtonColors(contentColor = colors.error),
                         contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
                     ) {
                         Icon(
@@ -1001,11 +1018,12 @@ fun DownloadCard(
     onDelete: () -> Unit,
     onRetry: () -> Unit
 ) {
-    Card(
+    val colors = NovaTheme.colors
+    Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(14.dp),
-        colors = CardDefaults.cardColors(containerColor = CinemaElevated),
-        border = androidx.compose.foundation.BorderStroke(1.dp, CinemaBorder)
+        color = colors.surfaceContainerLow,
+        border = BorderStroke(1.dp, colors.outlineVariant)
     ) {
         Row(
             modifier = Modifier
@@ -1013,13 +1031,12 @@ fun DownloadCard(
                 .padding(12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            // Poster thumbnail
             Box(
                 modifier = Modifier
-                    .width(64.dp)
-                    .height(84.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(Color(0xFF141522))
+                    .width(60.dp)
+                    .height(82.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(colors.surfaceContainer)
             ) {
                 if (download.posterUrl != null) {
                     AsyncImage(
@@ -1033,226 +1050,181 @@ fun DownloadCard(
                         Icon(
                             imageVector = Icons.Filled.Movie,
                             contentDescription = null,
-                            tint = Color.White.copy(alpha = 0.2f),
-                            modifier = Modifier.size(28.dp)
+                            tint = colors.onSurfaceVariant.copy(alpha = 0.4f),
+                            modifier = Modifier.size(26.dp)
                         )
                     }
                 }
             }
 
-            Spacer(modifier = Modifier.width(14.dp))
+            Spacer(modifier = Modifier.width(12.dp))
 
-            // Info
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .padding(end = 4.dp)
-            ) {
+            Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = download.animeTitle.trim().takeIf { it.isNotBlank() && !it.equals("null", ignoreCase = true) } ?: "Unknown Anime",
                     fontWeight = FontWeight.Bold,
-                    color = Color.White,
+                    color = colors.onSurface,
                     fontSize = 14.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
-
                 Spacer(modifier = Modifier.height(2.dp))
-
-                Text(
-                    text = "Episode ${download.episodeNumber}",
-                    fontWeight = FontWeight.Medium,
-                    color = CinemaAccent,
-                    fontSize = 12.sp
-                )
-
+                val isHindiDownload = download.animeId.startsWith("hindi_")
+                val dlSeason = EpisodeDownloadManager.parseSeasonFromDownloadId(download.id)
+                val audioBadge = if (isHindiDownload) "HINDI" else download.audioDisplayBadge()
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Text(
+                        text = if (isHindiDownload && dlSeason > 1) "S$dlSeason · Ep ${download.episodeNumber}" else "Ep ${download.episodeNumber}",
+                        fontWeight = FontWeight.Medium,
+                        color = if (isHindiDownload) colors.tertiary else colors.primary,
+                        fontSize = 12.sp
+                    )
+                    Surface(
+                        shape = RoundedCornerShape(6.dp),
+                        color = when (audioBadge) {
+                            "HINDI" -> colors.tertiaryContainer
+                            "DUB" -> colors.secondaryContainer
+                            else -> colors.primaryContainer
+                        }
+                    ) {
+                        Text(
+                            text = audioBadge,
+                            fontSize = 9.5.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = when (audioBadge) {
+                                "HINDI" -> colors.onTertiaryContainer
+                                "DUB" -> colors.onSecondaryContainer
+                                else -> colors.onPrimaryContainer
+                            },
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.5.dp)
+                        )
+                    }
+                }
                 Spacer(modifier = Modifier.height(6.dp))
-
-                // Progress or Status
                 when (download.status) {
                     "COMPLETED" -> {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(
                                 imageVector = Icons.Filled.CheckCircle,
-                                contentDescription = "Completed",
-                                tint = Color(0xFF10B981),
-                                modifier = Modifier.size(13.dp)
+                                contentDescription = "Ready",
+                                tint = colors.tertiary,
+                                modifier = Modifier.size(14.dp)
                             )
                             Spacer(modifier = Modifier.width(4.dp))
                             Text(
-                                text = "Ready • ${formatStorageSize(download.downloadedBytes)}",
-                                fontSize = 11.sp,
-                                color = Color(0xFF10B981),
+                                text = "Ready · ${formatStorageSize(download.downloadedBytes)}",
+                                fontSize = 11.5.sp,
+                                color = colors.tertiary,
                                 fontWeight = FontWeight.SemiBold
                             )
                         }
                     }
                     "DOWNLOADING" -> {
-                        Column {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Text(
-                                    text = "Downloading...",
-                                    fontSize = 11.sp,
-                                    color = CinemaAccent
-                                )
-                                Text(
-                                    text = "${(download.progress * 100).toInt()}%",
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = CinemaAccent
-                                )
-                            }
-                            Spacer(modifier = Modifier.height(4.dp))
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(
+                                text = "Downloading · ${(download.progress * 100).toInt()}%",
+                                fontSize = 11.sp,
+                                color = colors.primary,
+                                fontWeight = FontWeight.SemiBold
+                            )
                             LinearProgressIndicator(
                                 progress = { download.progress },
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .height(4.dp)
-                                    .clip(RoundedCornerShape(2.dp)),
-                                color = CinemaAccent,
-                                trackColor = Color(0x335E6AD2)
+                                    .clip(RoundedCornerShape(99.dp)),
+                                color = colors.primary,
+                                trackColor = colors.surfaceContainerHighest
                             )
                         }
                     }
                     "PAUSED" -> {
-                        Column {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Text(
-                                    text = "Paused",
-                                    fontSize = 11.sp,
-                                    color = Color(0xFFFBBF24),
-                                    fontWeight = FontWeight.SemiBold
-                                )
-                                Text(
-                                    text = "${(download.progress * 100).toInt()}%",
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = Color(0xFFFBBF24)
-                                )
-                            }
-                            Spacer(modifier = Modifier.height(4.dp))
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(
+                                text = "Paused · ${(download.progress * 100).toInt()}%",
+                                fontSize = 11.sp,
+                                color = colors.secondary,
+                                fontWeight = FontWeight.SemiBold
+                            )
                             LinearProgressIndicator(
                                 progress = { download.progress },
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .height(4.dp)
-                                    .clip(RoundedCornerShape(2.dp)),
-                                color = Color(0xFFFBBF24),
-                                trackColor = Color(0x33FBBF24)
+                                    .clip(RoundedCornerShape(99.dp)),
+                                color = colors.secondary,
+                                trackColor = colors.surfaceContainerHighest
                             )
                         }
                     }
                     "RESOLVING" -> {
-                        Text(
-                            text = "Resolving stream...",
-                            fontSize = 11.sp,
-                            color = Color(0xFFF59E0B)
-                        )
+                        Text("Preparing stream...", fontSize = 11.sp, color = colors.secondary)
                     }
                     else -> {
-                        Text(
-                            text = "Download Failed",
-                            fontSize = 11.sp,
-                            color = Color(0xFFEF4444),
-                            fontWeight = FontWeight.Medium
-                        )
+                        Text("Download failed", fontSize = 11.sp, color = colors.error, fontWeight = FontWeight.Medium)
                     }
                 }
             }
 
-            // Actions
             Row(verticalAlignment = Alignment.CenterVertically) {
-                if (download.status == "COMPLETED") {
-                    IconButton(onClick = onPlay) {
-                        Box(
-                            modifier = Modifier
-                                .size(34.dp)
-                                .clip(CircleShape)
-                                .background(CinemaAccent),
-                            contentAlignment = Alignment.Center
-                        ) {
+                when (download.status) {
+                    "COMPLETED" -> {
+                        IconButton(onClick = onPlay) {
+                            Box(
+                                modifier = Modifier
+                                    .size(34.dp)
+                                    .clip(CircleShape)
+                                    .background(colors.primary),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.PlayArrow,
+                                    contentDescription = "Play Offline",
+                                    tint = colors.onPrimary,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        }
+                        IconButton(onClick = onDelete) {
                             Icon(
-                                imageVector = Icons.Filled.PlayArrow,
-                                contentDescription = "Play Offline",
-                                tint = Color.White,
+                                imageVector = Icons.Filled.Delete,
+                                contentDescription = "Delete",
+                                tint = colors.onSurfaceVariant,
                                 modifier = Modifier.size(18.dp)
                             )
                         }
                     }
-                    IconButton(onClick = onDelete) {
-                        Icon(
-                            imageVector = Icons.Filled.Delete,
-                            contentDescription = "Delete",
-                            tint = Color.White.copy(alpha = 0.4f),
-                            modifier = Modifier.size(18.dp)
-                        )
+                    "DOWNLOADING" -> {
+                        IconButton(onClick = onPause) {
+                            Icon(Icons.Filled.Pause, contentDescription = "Pause", tint = colors.secondary)
+                        }
+                        IconButton(onClick = onCancel) {
+                            Icon(Icons.Filled.Close, contentDescription = "Cancel", tint = colors.onSurfaceVariant)
+                        }
                     }
-                } else if (download.status == "DOWNLOADING") {
-                    IconButton(onClick = onPause) {
-                        Icon(
-                            imageVector = Icons.Filled.Pause,
-                            contentDescription = "Pause",
-                            tint = Color(0xFFFBBF24),
-                            modifier = Modifier.size(20.dp)
-                        )
+                    "PAUSED" -> {
+                        IconButton(onClick = onResume) {
+                            Icon(Icons.Filled.PlayArrow, contentDescription = "Resume", tint = colors.primary)
+                        }
+                        IconButton(onClick = onDelete) {
+                            Icon(Icons.Filled.Delete, contentDescription = "Delete", tint = colors.onSurfaceVariant)
+                        }
                     }
-                    IconButton(onClick = onCancel) {
-                        Icon(
-                            imageVector = Icons.Filled.Close,
-                            contentDescription = "Cancel",
-                            tint = Color.White.copy(alpha = 0.6f),
-                            modifier = Modifier.size(20.dp)
-                        )
+                    "RESOLVING" -> {
+                        IconButton(onClick = onCancel) {
+                            Icon(Icons.Filled.Close, contentDescription = "Cancel", tint = colors.onSurfaceVariant)
+                        }
                     }
-                } else if (download.status == "PAUSED") {
-                    IconButton(onClick = onResume) {
-                        Icon(
-                            imageVector = Icons.Filled.PlayArrow,
-                            contentDescription = "Resume",
-                            tint = CinemaAccent,
-                            modifier = Modifier.size(22.dp)
-                        )
-                    }
-                    IconButton(onClick = onDelete) {
-                        Icon(
-                            imageVector = Icons.Filled.Delete,
-                            contentDescription = "Delete",
-                            tint = Color.White.copy(alpha = 0.4f),
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
-                } else if (download.status == "RESOLVING") {
-                    IconButton(onClick = onCancel) {
-                        Icon(
-                            imageVector = Icons.Filled.Close,
-                            contentDescription = "Cancel",
-                            tint = Color.White.copy(alpha = 0.6f),
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
-                } else {
-                    // Failed
-                    IconButton(onClick = onRetry) {
-                        Icon(
-                            imageVector = Icons.Filled.Refresh,
-                            contentDescription = "Retry",
-                            tint = CinemaAccent,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
-                    IconButton(onClick = onDelete) {
-                        Icon(
-                            imageVector = Icons.Filled.Delete,
-                            contentDescription = "Delete",
-                            tint = Color.White.copy(alpha = 0.4f),
-                            modifier = Modifier.size(18.dp)
-                        )
+                    else -> {
+                        IconButton(onClick = onRetry) {
+                            Icon(Icons.Filled.Refresh, contentDescription = "Retry", tint = colors.primary)
+                        }
+                        IconButton(onClick = onDelete) {
+                            Icon(Icons.Filled.Delete, contentDescription = "Delete", tint = colors.onSurfaceVariant)
+                        }
                     }
                 }
             }
@@ -1269,13 +1241,14 @@ fun EnhancedHistoryCard(
     onResume: () -> Unit,
     onDelete: () -> Unit
 ) {
-    Card(
+    val colors = NovaTheme.colors
+    Surface(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onResume),
         shape = RoundedCornerShape(14.dp),
-        colors = CardDefaults.cardColors(containerColor = CinemaElevated),
-        border = androidx.compose.foundation.BorderStroke(1.dp, CinemaBorder)
+        color = colors.surfaceContainerLow,
+        border = BorderStroke(1.dp, colors.outlineVariant)
     ) {
         Row(
             modifier = Modifier
@@ -1283,13 +1256,12 @@ fun EnhancedHistoryCard(
                 .padding(12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            // Episode Poster with Duration Badge
             Box(
                 modifier = Modifier
-                    .width(72.dp)
-                    .height(96.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(Color(0xFF141522))
+                    .width(64.dp)
+                    .height(86.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(colors.surfaceContainer)
             ) {
                 if (resolvedPoster != null) {
                     AsyncImage(
@@ -1303,77 +1275,41 @@ fun EnhancedHistoryCard(
                         Icon(
                             imageVector = Icons.Filled.Movie,
                             contentDescription = null,
-                            tint = Color.White.copy(alpha = 0.2f),
-                            modifier = Modifier.size(28.dp)
+                            tint = colors.onSurfaceVariant.copy(alpha = 0.4f),
+                            modifier = Modifier.size(26.dp)
                         )
                     }
                 }
-
-                // Play icon overlay
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(Color.Black.copy(alpha = 0.25f)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.PlayArrow,
-                        contentDescription = null,
-                        tint = Color.White.copy(alpha = 0.8f),
-                        modifier = Modifier.size(24.dp)
-                    )
-                }
             }
 
-            Spacer(modifier = Modifier.width(14.dp))
+            Spacer(modifier = Modifier.width(12.dp))
 
-            // Details
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .padding(end = 4.dp)
-            ) {
+            Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = resolvedTitle,
                     fontWeight = FontWeight.Bold,
-                    color = Color.White,
+                    color = colors.onSurface,
                     fontSize = 14.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
 
-                Spacer(modifier = Modifier.height(2.dp))
+                Spacer(modifier = Modifier.height(3.dp))
 
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Text(
-                        text = "Episode $resolvedEpisode",
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = CinemaAccent
-                    )
-                    Text(
-                        text = "•",
-                        fontSize = 11.sp,
-                        color = Color.White.copy(alpha = 0.3f)
-                    )
-                    Text(
-                        text = formatRelativeTime(item.updatedAt),
-                        fontSize = 11.sp,
-                        color = Color.White.copy(alpha = 0.45f)
-                    )
-                }
+                val isHindiHistory = item.animeId.startsWith("hindi_") || item.videoId.startsWith("hindi_")
+                val histSeason = Regex("""-s(\d+)-ep\d+$""").find(item.videoId)?.groupValues?.get(1)?.toIntOrNull() ?: 1
+                val epLabel = if (isHindiHistory && histSeason > 1) "S$histSeason · Ep $resolvedEpisode · Hindi" else if (isHindiHistory) "Ep $resolvedEpisode · Hindi" else "Ep $resolvedEpisode"
+
+                Text(
+                    text = "$epLabel · ${formatRelativeTime(item.updatedAt)}",
+                    fontSize = 11.5.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = if (isHindiHistory) colors.tertiary else colors.primary
+                )
 
                 Spacer(modifier = Modifier.height(8.dp))
 
-                // Progress times
-                val progressFraction = if (item.duration > 0) {
-                    (item.progressTime / item.duration).coerceIn(0f, 1f)
-                } else {
-                    0f
-                }
+                val progressFraction = if (item.duration > 0) (item.progressTime / item.duration).coerceIn(0f, 1f) else 0f
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -1382,23 +1318,14 @@ fun EnhancedHistoryCard(
                     Text(
                         text = "${formatDuration(item.progressTime)} / ${formatDuration(item.duration)}",
                         fontSize = 11.sp,
-                        color = Color.White.copy(alpha = 0.6f)
+                        color = colors.onSurfaceVariant
                     )
-                    if (item.isWatched) {
-                        Text(
-                            text = "Watched",
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = Color(0xFF10B981)
-                        )
-                    } else {
-                        Text(
-                            text = "${(progressFraction * 100).toInt()}%",
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = CinemaAccent
-                        )
-                    }
+                    Text(
+                        text = if (item.isWatched) "Watched" else "${(progressFraction * 100).toInt()}%",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = if (item.isWatched) colors.tertiary else colors.primary
+                    )
                 }
 
                 Spacer(modifier = Modifier.height(4.dp))
@@ -1408,51 +1335,38 @@ fun EnhancedHistoryCard(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(4.dp)
-                        .clip(RoundedCornerShape(2.dp)),
-                    color = if (item.isWatched) Color(0xFF10B981) else CinemaAccent,
-                    trackColor = Color(0x335E6AD2)
+                        .clip(RoundedCornerShape(99.dp)),
+                    color = if (item.isWatched) colors.tertiary else colors.primary,
+                    trackColor = colors.surfaceContainerHighest
                 )
             }
 
-            // Quick Actions: 1-Tap Resume & Delete
+            Spacer(modifier = Modifier.width(8.dp))
+
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(6.dp)
+                verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                Surface(
-                    shape = RoundedCornerShape(8.dp),
-                    color = CinemaAccent.copy(alpha = 0.2f),
-                    border = androidx.compose.foundation.BorderStroke(1.dp, CinemaAccent.copy(alpha = 0.5f)),
-                    modifier = Modifier.clickable(onClick = onResume)
+                Box(
+                    modifier = Modifier
+                        .size(34.dp)
+                        .clip(CircleShape)
+                        .background(colors.primary)
+                        .clickable(onClick = onResume),
+                    contentAlignment = Alignment.Center
                 ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.PlayArrow,
-                            contentDescription = "Resume",
-                            tint = CinemaAccent,
-                            modifier = Modifier.size(14.dp)
-                        )
-                        Spacer(modifier = Modifier.width(3.dp))
-                        Text(
-                            text = "Resume",
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = Color.White
-                        )
-                    }
+                    Icon(
+                        imageVector = Icons.Filled.PlayArrow,
+                        contentDescription = "Resume",
+                        tint = colors.onPrimary,
+                        modifier = Modifier.size(18.dp)
+                    )
                 }
-
-                IconButton(
-                    onClick = onDelete,
-                    modifier = Modifier.size(28.dp)
-                ) {
+                IconButton(onClick = onDelete, modifier = Modifier.size(28.dp)) {
                     Icon(
                         imageVector = Icons.Filled.Close,
                         contentDescription = "Remove",
-                        tint = Color.White.copy(alpha = 0.35f),
+                        tint = colors.onSurfaceVariant,
                         modifier = Modifier.size(16.dp)
                     )
                 }
@@ -1467,6 +1381,7 @@ fun EmptyState(
     title: String,
     subtitle: String
 ) {
+    val colors = NovaTheme.colors
     Box(
         modifier = Modifier
             .fillMaxWidth()
@@ -1479,41 +1394,37 @@ fun EmptyState(
         ) {
             Box(
                 modifier = Modifier
-                    .size(64.dp)
+                    .size(60.dp)
                     .clip(CircleShape)
-                    .background(Color(0x22141522)),
+                    .background(colors.surfaceContainerHigh),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
                     imageVector = icon,
                     contentDescription = null,
-                    tint = Color.White.copy(alpha = 0.4f),
-                    modifier = Modifier.size(32.dp)
+                    tint = colors.onSurfaceVariant,
+                    modifier = Modifier.size(28.dp)
                 )
             }
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(14.dp))
             Text(
                 text = title,
                 fontSize = 16.sp,
                 fontWeight = FontWeight.Bold,
-                color = Color.White,
+                color = colors.onSurface,
                 textAlign = TextAlign.Center
             )
             Spacer(modifier = Modifier.height(6.dp))
             Text(
                 text = subtitle,
                 fontSize = 13.sp,
-                color = Color.White.copy(alpha = 0.5f),
+                color = colors.onSurfaceVariant,
                 textAlign = TextAlign.Center,
                 lineHeight = 18.sp
             )
         }
     }
 }
-
-// -------------------------------------------------------------------------
-// Formatting Helpers
-// -------------------------------------------------------------------------
 
 private fun formatDuration(seconds: Float): String {
     val totalSec = seconds.toInt().coerceAtLeast(0)

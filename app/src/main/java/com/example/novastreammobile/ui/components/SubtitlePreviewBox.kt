@@ -19,7 +19,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.novastreammobile.data.local.UserPreferences
-import com.example.novastreammobile.theme.CinemaBorder
+import com.example.novastreammobile.theme.NovaTheme
 
 @Composable
 fun SubtitlePreviewBox(
@@ -66,7 +66,7 @@ fun SubtitlePreviewBox(
                     listOf(Color(0xFF161926), Color(0xFF0B0C12))
                 )
             )
-            .border(1.dp, CinemaBorder, RoundedCornerShape(14.dp)),
+            .border(1.dp, NovaTheme.colors.outlineVariant, RoundedCornerShape(14.dp)),
         contentAlignment = Alignment.Center
     ) {
         Text(

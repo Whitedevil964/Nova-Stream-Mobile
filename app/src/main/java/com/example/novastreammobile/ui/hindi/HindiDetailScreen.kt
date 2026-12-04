@@ -1,18 +1,23 @@
 package com.example.novastreammobile.ui.hindi
 
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Translate
+import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -22,6 +27,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -29,220 +35,336 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import coil.compose.AsyncImage
+import com.example.novastreammobile.data.download.EpisodeDownloadManager
+import com.example.novastreammobile.data.download.NovaStreamDownloadService
 import com.example.novastreammobile.data.hindi.HindiAnimeItem
+import com.example.novastreammobile.data.hindi.HindiAnimeRepository
 import com.example.novastreammobile.data.hindi.HindiEpisode
-import com.example.novastreammobile.theme.CinemaAccent
-import com.example.novastreammobile.theme.CinemaBorder
-import com.example.novastreammobile.theme.CinemaElevated
+import com.example.novastreammobile.data.local.UserPreferences
+import com.example.novastreammobile.theme.NovaTheme
+import com.example.novastreammobile.ui.components.EpisodeRowSkeleton
 import com.example.novastreammobile.ui.components.bounceClick
-
-private val HindiAmber = Color(0xFFF59E0B)
+import java.io.File
 
 @Composable
 fun HindiDetailScreen(
     item: HindiAnimeItem,
     onBackClick: () -> Unit,
-    onPlayEpisode: (episodes: List<HindiEpisode>, episodeIndex: Int, title: String, posterUrl: String) -> Unit,
+    onPlayEpisode: (
+        episodes: List<HindiEpisode>,
+        episodeIndex: Int,
+        title: String,
+        posterUrl: String,
+        animeId: String,
+        localFilePath: String?
+    ) -> Unit,
     viewModel: HindiDetailViewModel = viewModel(key = "hindi_${item.id}")
 ) {
     BackHandler { onBackClick() }
 
+    val context = LocalContext.current
+    val colors = NovaTheme.colors
     val haptic = LocalHapticFeedback.current
     val detail by viewModel.detail.collectAsState()
     val episodes by viewModel.episodes.collectAsState()
     val selectedSeasonIndex by viewModel.selectedSeasonIndex.collectAsState()
     val isLoading by viewModel.isLoading.collectAsState()
     val isSeasonLoading by viewModel.isSeasonLoading.collectAsState()
+    val spoilerFreeMode = remember { UserPreferences.getSpoilerFreeMode(context) }
+
+    val effectiveItem = detail?.item ?: item
+    val hindiId = remember(effectiveItem.id) { HindiAnimeRepository.toLibraryId(effectiveItem) }
+    val libraryEntry by viewModel.observeLibraryEntry(hindiId).collectAsState(initial = null)
+    val downloads by viewModel.observeDownloads(hindiId).collectAsState(initial = emptyList())
+    val allHistory by viewModel.allHistory.collectAsState(initial = emptyList())
+    val isBookmarked = libraryEntry != null
 
     LaunchedEffect(item.id) {
         viewModel.load(item)
     }
 
+    val listState = rememberLazyListState()
+    val showStickyTopBar by remember {
+        derivedStateOf { listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 220 }
+    }
+
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color(0xFF020203))
+            .background(colors.surface)
     ) {
         LazyColumn(
+            state = listState,
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(bottom = 36.dp)
         ) {
-            // Hero Poster Header
+            // 1. Atmospheric Hero + Overlapping Identity Card
             item {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(350.dp)
-                ) {
-                    AsyncImage(
-                        model = item.posterUrl,
-                        contentDescription = item.title,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize()
-                    )
-
+                Box(modifier = Modifier.fillMaxWidth()) {
                     Box(
                         modifier = Modifier
-                            .fillMaxSize()
-                            .background(
-                                Brush.verticalGradient(
-                                    colors = listOf(
-                                        Color(0x88000000),
-                                        Color.Transparent,
-                                        Color(0xFF020203)
+                            .fillMaxWidth()
+                            .height(250.dp)
+                    ) {
+                        AsyncImage(
+                            model = effectiveItem.posterUrl,
+                            contentDescription = effectiveItem.title,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .background(
+                                    Brush.verticalGradient(
+                                        colors = listOf(
+                                            Color(0x99000000),
+                                            Color(0x33000000),
+                                            colors.surface
+                                        )
                                     )
                                 )
-                            )
-                    )
-
-                    IconButton(
-                        onClick = onBackClick,
-                        modifier = Modifier
-                            .statusBarsPadding()
-                            .padding(16.dp)
-                            .clip(CircleShape)
-                            .background(Color(0x88000000))
-                    ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = "Back",
-                            tint = Color.White
                         )
+
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .statusBarsPadding()
+                                .padding(horizontal = 16.dp, vertical = 10.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            IconButton(
+                                onClick = onBackClick,
+                                modifier = Modifier
+                                    .clip(CircleShape)
+                                    .background(Color(0x88000000))
+                            ) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                    contentDescription = "Back",
+                                    tint = Color.White
+                                )
+                            }
+
+                            IconButton(
+                                onClick = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    viewModel.toggleWatchlist(
+                                        item = effectiveItem,
+                                        genres = detail?.genres.orEmpty(),
+                                        totalEpisodes = episodes.size,
+                                        currentlyBookmarked = isBookmarked
+                                    )
+                                    Toast.makeText(
+                                        context,
+                                        if (isBookmarked) "Removed from Library" else "Added Hindi anime to Library",
+                                        Toast.LENGTH_SHORT
+                                    ).show()
+                                },
+                                modifier = Modifier
+                                    .clip(CircleShape)
+                                    .background(Color(0x88000000))
+                            ) {
+                                Icon(
+                                    imageVector = if (isBookmarked) Icons.Filled.BookmarkAdded else Icons.Filled.BookmarkBorder,
+                                    contentDescription = "Save to Library",
+                                    tint = if (isBookmarked) colors.primary else Color.White
+                                )
+                            }
+                        }
                     }
 
-                    if (episodes.isNotEmpty()) {
-                        FloatingActionButton(
-                            onClick = {
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                onPlayEpisode(episodes, 0, item.title, item.posterUrl)
-                            },
-                            containerColor = HindiAmber,
-                            contentColor = Color.Black,
-                            modifier = Modifier
-                                .align(Alignment.BottomEnd)
-                                .padding(end = 20.dp, bottom = 12.dp)
+                    // Identity Card
+                    Surface(
+                        shape = RoundedCornerShape(18.dp),
+                        color = colors.surfaceContainerLow,
+                        border = BorderStroke(1.dp, colors.outlineVariant),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 180.dp, start = 16.dp, end = 16.dp)
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(14.dp)
                         ) {
                             Row(
-                                modifier = Modifier.padding(horizontal = 16.dp),
-                                verticalAlignment = Alignment.CenterVertically
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(14.dp)
                             ) {
-                                Icon(Icons.Filled.PlayArrow, contentDescription = "Play Hindi")
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(
-                                    text = if (item.isMovie) "Play Movie" else "Play Ep ${episodes.first().number}",
-                                    fontWeight = FontWeight.ExtraBold
+                                AsyncImage(
+                                    model = effectiveItem.posterUrl,
+                                    contentDescription = effectiveItem.title,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier
+                                        .width(82.dp)
+                                        .height(118.dp)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .border(1.dp, colors.outlineVariant, RoundedCornerShape(10.dp))
                                 )
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Surface(
+                                        shape = RoundedCornerShape(99.dp),
+                                        color = colors.tertiaryContainer
+                                    ) {
+                                        Text(
+                                            text = "Hindi Dub",
+                                            color = colors.onTertiaryContainer,
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
+                                        )
+                                    }
+                                    Text(
+                                        text = effectiveItem.title,
+                                        fontSize = 19.sp,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        color = colors.onSurface,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis,
+                                        lineHeight = 23.sp
+                                    )
+                                    val langs = detail?.languages.orEmpty()
+                                    if (langs.isNotEmpty()) {
+                                        Text(
+                                            text = langs.joinToString(" · "),
+                                            fontSize = 12.sp,
+                                            color = colors.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
+                            }
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Surface(
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = colors.surfaceContainer,
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Column(
+                                        modifier = Modifier.padding(vertical = 10.dp, horizontal = 8.dp),
+                                        horizontalAlignment = Alignment.CenterHorizontally
+                                    ) {
+                                        Text(
+                                            text = if (isLoading) "..." else "${episodes.size}",
+                                            fontSize = 14.sp,
+                                            fontWeight = FontWeight.ExtraBold,
+                                            color = colors.onSurface
+                                        )
+                                        Text(
+                                            text = if (effectiveItem.isMovie) "Movie" else "Episodes",
+                                            fontSize = 11.sp,
+                                            color = colors.onSurfaceVariant
+                                        )
+                                    }
+                                }
+                                Surface(
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = colors.surfaceContainer,
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Column(
+                                        modifier = Modifier.padding(vertical = 10.dp, horizontal = 8.dp),
+                                        horizontalAlignment = Alignment.CenterHorizontally
+                                    ) {
+                                        Text(
+                                            text = effectiveItem.sourceName,
+                                            fontSize = 13.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = colors.primary,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Text("Audio Host", fontSize = 11.sp, color = colors.onSurfaceVariant)
+                                    }
+                                }
                             }
                         }
                     }
                 }
             }
 
-            // Title, Badges & Synopsis
+            // 2. Primary Play CTA, Synopsis & Seasons
             item {
-                Column(modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp)) {
-                    Text(
-                        text = item.title,
-                        style = MaterialTheme.typography.headlineSmall,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = Color.White
-                    )
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    if (episodes.isNotEmpty()) {
+                        val firstEp = episodes.first()
+                        val firstDlId = EpisodeDownloadManager.getDownloadId(hindiId, firstEp.number, firstEp.seasonNumber)
+                        val firstDl = downloads.find { it.id == firstDlId }
+                        val firstOfflinePath = if (firstDl?.status == "COMPLETED" && File(firstDl.filePath).exists()) firstDl.filePath else null
 
-                    Spacer(modifier = Modifier.height(10.dp))
-
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Surface(
-                            shape = RoundedCornerShape(8.dp),
-                            color = HindiAmber.copy(alpha = 0.2f),
-                            border = androidx.compose.foundation.BorderStroke(1.dp, HindiAmber.copy(alpha = 0.6f))
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Filled.Translate,
-                                    contentDescription = null,
-                                    tint = HindiAmber,
-                                    modifier = Modifier.size(14.dp)
+                        Button(
+                            onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onPlayEpisode(
+                                    episodes,
+                                    0,
+                                    effectiveItem.title,
+                                    effectiveItem.posterUrl,
+                                    hindiId,
+                                    firstOfflinePath
                                 )
-                                Spacer(modifier = Modifier.width(5.dp))
-                                Text(
-                                    text = "Hindi Dub",
-                                    color = HindiAmber,
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 12.sp
-                                )
-                            }
-                        }
-
-                        Surface(
-                            shape = RoundedCornerShape(8.dp),
-                            color = CinemaElevated,
-                            border = androidx.compose.foundation.BorderStroke(1.dp, CinemaBorder)
+                            },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(48.dp),
+                            shape = RoundedCornerShape(99.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = colors.primary,
+                                contentColor = colors.onPrimary
+                            )
                         ) {
+                            Icon(Icons.Filled.PlayArrow, contentDescription = null)
+                            Spacer(modifier = Modifier.width(6.dp))
                             Text(
-                                text = if (isLoading) "Loading..." else "${episodes.size} ${if (item.isMovie) "Movie" else "Episodes"}",
-                                color = Color.White.copy(alpha = 0.85f),
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Medium,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                text = if (effectiveItem.isMovie) "Watch Hindi Movie" else "Watch Ep ${firstEp.number} (Hindi)",
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 14.sp
                             )
                         }
-
-                        Surface(
-                            shape = RoundedCornerShape(8.dp),
-                            color = CinemaElevated,
-                            border = androidx.compose.foundation.BorderStroke(1.dp, CinemaBorder)
-                        ) {
-                            Text(
-                                text = item.sourceName,
-                                color = CinemaAccent,
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                            )
-                        }
-                    }
-
-                    val langs = detail?.languages.orEmpty()
-                    if (langs.isNotEmpty()) {
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Text(
-                            text = "Audio: ${langs.joinToString(" • ")}",
-                            fontSize = 12.sp,
-                            color = Color.White.copy(alpha = 0.6f)
-                        )
                     }
 
                     val synopsis = detail?.synopsis
                     if (!synopsis.isNullOrBlank()) {
-                        Spacer(modifier = Modifier.height(14.dp))
                         var expanded by remember { mutableStateOf(false) }
                         Text(
+                            text = "Storyline",
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = colors.onSurface
+                        )
+                        Text(
                             text = synopsis,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = Color.White.copy(alpha = 0.72f),
+                            fontSize = 13.5.sp,
+                            lineHeight = 20.sp,
+                            color = colors.onSurfaceVariant,
                             maxLines = if (expanded) Int.MAX_VALUE else 3,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.clickable { expanded = !expanded }
                         )
                     }
 
-                    // Season Selector
                     val seasons = detail?.seasons.orEmpty()
                     if (seasons.size > 1) {
-                        Spacer(modifier = Modifier.height(18.dp))
                         Text(
                             text = "Seasons (${seasons.size})",
-                            style = MaterialTheme.typography.titleMedium,
+                            fontSize = 16.sp,
                             fontWeight = FontWeight.Bold,
-                            color = Color.White
+                            color = colors.onSurface
                         )
-                        Spacer(modifier = Modifier.height(8.dp))
                         LazyRow(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             modifier = Modifier.fillMaxWidth()
@@ -250,36 +372,18 @@ fun HindiDetailScreen(
                             items(seasons.size) { idx ->
                                 val season = seasons[idx]
                                 val isSelected = idx == selectedSeasonIndex
-                                val chipBg = when {
-                                    isSelected && !season.isSubOnly -> HindiAmber
-                                    isSelected && season.isSubOnly -> CinemaAccent
-                                    else -> CinemaElevated
-                                }
-                                val chipBorder = when {
-                                    isSelected && !season.isSubOnly -> HindiAmber
-                                    isSelected && season.isSubOnly -> CinemaAccent
-                                    !season.isSubOnly -> HindiAmber.copy(alpha = 0.45f)
-                                    else -> CinemaBorder
-                                }
                                 Surface(
-                                    shape = RoundedCornerShape(18.dp),
-                                    color = chipBg,
-                                    border = androidx.compose.foundation.BorderStroke(1.dp, chipBorder),
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(18.dp))
-                                        .clickable { viewModel.selectSeason(idx) }
+                                    shape = RoundedCornerShape(99.dp),
+                                    color = if (isSelected) colors.primaryContainer else colors.surfaceContainerLow,
+                                    border = BorderStroke(1.dp, if (isSelected) colors.primary else colors.outlineVariant),
+                                    modifier = Modifier.clickable { viewModel.selectSeason(idx) }
                                 ) {
                                     Text(
                                         text = season.label,
-                                        color = when {
-                                            isSelected && !season.isSubOnly -> Color.Black
-                                            isSelected -> Color.White
-                                            !season.isSubOnly -> HindiAmber
-                                            else -> Color.White.copy(alpha = 0.65f)
-                                        },
-                                        fontWeight = if (isSelected || !season.isSubOnly) FontWeight.Bold else FontWeight.Medium,
+                                        color = if (isSelected) colors.onPrimaryContainer else colors.onSurface,
+                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
                                         fontSize = 12.sp,
-                                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
+                                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp)
                                     )
                                 }
                             }
@@ -287,37 +391,26 @@ fun HindiDetailScreen(
 
                         val activeSeason = seasons.getOrNull(selectedSeasonIndex)
                         if (activeSeason?.isSubOnly == true) {
-                            Spacer(modifier = Modifier.height(8.dp))
                             Text(
-                                text = "Official Hindi dub is not released for this season yet — streaming available audio/sub.",
-                                fontSize = 11.sp,
-                                color = Color.White.copy(alpha = 0.55f)
+                                text = "Official Hindi dub is not released for this season yet — streaming available audio.",
+                                fontSize = 11.5.sp,
+                                color = colors.onSurfaceVariant
                             )
                         }
                     }
 
-                    Spacer(modifier = Modifier.height(20.dp))
-
                     Text(
-                        text = if (item.isMovie) "Stream" else "Episodes (${episodes.size})",
-                        style = MaterialTheme.typography.titleMedium,
+                        text = if (effectiveItem.isMovie) "Stream" else "Episodes (${episodes.size})",
+                        fontSize = 17.sp,
                         fontWeight = FontWeight.Bold,
-                        color = Color.White
+                        color = colors.onSurface
                     )
-                    Spacer(modifier = Modifier.height(10.dp))
                 }
             }
 
             if (isLoading || isSeasonLoading) {
-                item {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 32.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        CircularProgressIndicator(color = HindiAmber)
-                    }
+                items(5) {
+                    EpisodeRowSkeleton()
                 }
             } else if (episodes.isEmpty()) {
                 item {
@@ -329,7 +422,7 @@ fun HindiDetailScreen(
                     ) {
                         Text(
                             text = "No Hindi episodes found for this season.",
-                            color = Color.White.copy(alpha = 0.6f),
+                            color = colors.onSurfaceVariant,
                             fontSize = 14.sp
                         )
                     }
@@ -337,16 +430,41 @@ fun HindiDetailScreen(
             } else {
                 items(episodes.size, key = { idx -> episodes[idx].episodeUrl }) { idx ->
                     val ep = episodes[idx]
+                    val dlId = EpisodeDownloadManager.getDownloadId(hindiId, ep.number, ep.seasonNumber)
+                    val epDownload = downloads.find { it.id == dlId }
+                    val isDownloaded = epDownload?.status == "COMPLETED" && File(epDownload.filePath).exists()
+                    val isDownloading = epDownload?.status == "DOWNLOADING" || epDownload?.status == "RESOLVING"
+
+                    val videoId = HindiAnimeRepository.toVideoId(hindiId, ep.seasonNumber, ep.number)
+                    val historyEntry = allHistory.find {
+                        it.videoId == videoId || (ep.seasonNumber == 1 && it.videoId == "$hindiId-ep${ep.number}")
+                    }
+                    val isWatched = historyEntry?.isWatched == true
+                    val progressRatio = historyEntry?.let {
+                        val dur = if (it.duration > 30f) it.duration else 1440f
+                        if (it.isWatched) 1f else (it.progressTime / dur).coerceIn(0f, 0.98f)
+                    } ?: 0f
+
                     Surface(
                         shape = RoundedCornerShape(14.dp),
-                        color = Color(0xFF0E0F17),
-                        border = androidx.compose.foundation.BorderStroke(1.dp, CinemaBorder),
+                        color = colors.surfaceContainerLow,
+                        border = BorderStroke(
+                            1.dp,
+                            if (isWatched) colors.tertiary.copy(alpha = 0.6f) else colors.outlineVariant
+                        ),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 5.dp)
+                            .padding(horizontal = 16.dp, vertical = 4.dp)
                             .bounceClick {
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                onPlayEpisode(episodes, idx, item.title, item.posterUrl)
+                                onPlayEpisode(
+                                    episodes,
+                                    idx,
+                                    effectiveItem.title,
+                                    effectiveItem.posterUrl,
+                                    hindiId,
+                                    if (isDownloaded) epDownload?.filePath else null
+                                )
                             }
                     ) {
                         Row(
@@ -355,40 +473,76 @@ fun HindiDetailScreen(
                                 .padding(10.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
+                            val hideThumbnailSpoiler = spoilerFreeMode && !isWatched && progressRatio <= 0f
                             Box(
                                 modifier = Modifier
-                                    .width(122.dp)
+                                    .width(116.dp)
                                     .aspectRatio(16f / 9f)
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(CinemaElevated)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(colors.surfaceContainer)
                             ) {
-                                AsyncImage(
-                                    model = ep.thumbnailUrl ?: item.posterUrl,
-                                    contentDescription = ep.title,
-                                    contentScale = ContentScale.Crop,
-                                    modifier = Modifier.fillMaxSize()
-                                )
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxSize()
-                                        .background(Color(0x44000000)),
-                                    contentAlignment = Alignment.Center
-                                ) {
+                                if (hideThumbnailSpoiler) {
                                     Box(
                                         modifier = Modifier
-                                            .size(32.dp)
-                                            .clip(CircleShape)
-                                            .background(Color(0xBB000000))
-                                            .border(1.dp, HindiAmber.copy(alpha = 0.8f), CircleShape),
+                                            .fillMaxSize()
+                                            .background(colors.surfaceContainerHigh),
                                         contentAlignment = Alignment.Center
                                     ) {
-                                        Icon(
-                                            imageVector = Icons.Filled.PlayArrow,
-                                            contentDescription = "Play",
-                                            tint = HindiAmber,
-                                            modifier = Modifier.size(18.dp)
-                                        )
+                                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                            Icon(
+                                                imageVector = Icons.Filled.VisibilityOff,
+                                                contentDescription = "Spoiler hidden",
+                                                tint = colors.onSurfaceVariant,
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                            Spacer(modifier = Modifier.height(2.dp))
+                                            Text(
+                                                text = "EP ${ep.number}",
+                                                fontSize = 10.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = colors.onSurfaceVariant
+                                            )
+                                        }
                                     }
+                                } else {
+                                    AsyncImage(
+                                        model = ep.thumbnailUrl ?: effectiveItem.posterUrl,
+                                        contentDescription = ep.title,
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier.fillMaxSize()
+                                    )
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .background(Color.Black.copy(alpha = 0.28f)),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(30.dp)
+                                                .clip(CircleShape)
+                                                .background(Color.Black.copy(alpha = 0.72f)),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Filled.PlayArrow,
+                                                contentDescription = "Play",
+                                                tint = Color.White,
+                                                modifier = Modifier.size(17.dp)
+                                            )
+                                        }
+                                    }
+                                }
+                                if (progressRatio > 0f) {
+                                    LinearProgressIndicator(
+                                        progress = { progressRatio },
+                                        modifier = Modifier
+                                            .align(Alignment.BottomCenter)
+                                            .fillMaxWidth()
+                                            .height(3.5.dp),
+                                        color = if (isWatched) colors.tertiary else colors.primary,
+                                        trackColor = colors.surfaceContainerHighest
+                                    )
                                 }
                             }
 
@@ -396,29 +550,162 @@ fun HindiDetailScreen(
 
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = if (item.isMovie) "Full Movie" else "Episode ${ep.number}",
-                                    color = HindiAmber,
-                                    fontSize = 11.sp,
+                                    text = if (effectiveItem.isMovie) "Full Movie"
+                                    else if (ep.seasonNumber > 1) "S${ep.seasonNumber} · Ep ${ep.number}"
+                                    else "Episode ${ep.number}",
+                                    color = if (isWatched) colors.tertiary else colors.primary,
+                                    fontSize = 11.5.sp,
                                     fontWeight = FontWeight.Bold
                                 )
                                 Spacer(modifier = Modifier.height(2.dp))
                                 Text(
                                     text = ep.title,
-                                    color = Color.White,
-                                    fontSize = 14.sp,
+                                    color = colors.onSurface,
+                                    fontSize = 13.5.sp,
                                     fontWeight = FontWeight.SemiBold,
                                     maxLines = 2,
                                     overflow = TextOverflow.Ellipsis
                                 )
-                                Spacer(modifier = Modifier.height(4.dp))
+                                Spacer(modifier = Modifier.height(3.dp))
+                                val audioHint = if (detail?.seasons?.getOrNull(selectedSeasonIndex)?.isSubOnly == true) {
+                                    "Multi-Audio · HD"
+                                } else {
+                                    "Hindi Dub · HD"
+                                }
                                 Text(
-                                    text = if (detail?.seasons?.getOrNull(selectedSeasonIndex)?.isSubOnly == true) "Sub / Multi-Audio • HD" else "Hindi Dub • HD",
-                                    color = Color.White.copy(alpha = 0.5f),
+                                    text = if (isWatched) "$audioHint · Watched" else audioHint,
+                                    color = colors.onSurfaceVariant,
                                     fontSize = 11.sp
                                 )
                             }
+
+                            Spacer(modifier = Modifier.width(6.dp))
+
+                            when {
+                                isDownloaded -> {
+                                    IconButton(
+                                        onClick = {
+                                            onPlayEpisode(
+                                                episodes,
+                                                idx,
+                                                effectiveItem.title,
+                                                effectiveItem.posterUrl,
+                                                hindiId,
+                                                epDownload?.filePath
+                                            )
+                                        },
+                                        modifier = Modifier.size(34.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Filled.DownloadDone,
+                                            contentDescription = "Play Offline",
+                                            tint = colors.tertiary,
+                                            modifier = Modifier.size(20.dp)
+                                        )
+                                    }
+                                }
+                                isDownloading -> {
+                                    Box(
+                                        modifier = Modifier.size(34.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        CircularProgressIndicator(
+                                            progress = { epDownload?.progress ?: 0.1f },
+                                            modifier = Modifier.size(18.dp),
+                                            color = colors.primary,
+                                            strokeWidth = 2.dp
+                                        )
+                                    }
+                                }
+                                else -> {
+                                    IconButton(
+                                        onClick = {
+                                            NovaStreamDownloadService.startDownload(
+                                                context = context,
+                                                animeId = hindiId,
+                                                animeTitle = effectiveItem.title,
+                                                episodeNumber = ep.number,
+                                                posterUrl = ep.thumbnailUrl ?: effectiveItem.posterUrl,
+                                                audioLanguage = "hi-IN",
+                                                episodePageUrl = ep.episodeUrl,
+                                                seasonNumber = ep.seasonNumber
+                                            )
+                                            Toast.makeText(
+                                                context,
+                                                "Downloading Hindi Ep ${ep.number}...",
+                                                Toast.LENGTH_SHORT
+                                            ).show()
+                                        },
+                                        modifier = Modifier.size(34.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Filled.Download,
+                                            contentDescription = "Download Hindi Episode",
+                                            tint = colors.onSurfaceVariant,
+                                            modifier = Modifier.size(19.dp)
+                                        )
+                                    }
+                                }
+                            }
                         }
                     }
+                }
+            }
+        }
+
+        AnimatedVisibility(
+            visible = showStickyTopBar,
+            enter = fadeIn(),
+            exit = fadeOut(),
+            modifier = Modifier.align(Alignment.TopCenter)
+        ) {
+            Surface(
+                color = colors.surfaceContainerLow,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .statusBarsPadding()
+                            .padding(horizontal = 8.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        IconButton(onClick = onBackClick) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                contentDescription = "Back",
+                                tint = colors.onSurface
+                            )
+                        }
+                        Text(
+                            text = effectiveItem.title,
+                            color = colors.onSurface,
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                        IconButton(
+                            onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                viewModel.toggleWatchlist(
+                                    item = effectiveItem,
+                                    genres = detail?.genres.orEmpty(),
+                                    totalEpisodes = episodes.size,
+                                    currentlyBookmarked = isBookmarked
+                                )
+                            }
+                        ) {
+                            Icon(
+                                imageVector = if (isBookmarked) Icons.Filled.BookmarkAdded else Icons.Filled.BookmarkBorder,
+                                contentDescription = "Save",
+                                tint = if (isBookmarked) colors.primary else colors.onSurfaceVariant
+                            )
+                        }
+                    }
+                    HorizontalDivider(color = colors.outlineVariant)
                 }
             }
         }

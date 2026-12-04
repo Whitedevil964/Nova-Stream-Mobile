@@ -10,6 +10,7 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import org.json.JSONArray
 import org.json.JSONObject
 import java.net.URLEncoder
 import java.util.concurrent.TimeUnit
@@ -56,6 +57,68 @@ object AnimeStreamResolver {
     @Volatile
     private var cachedMegaPlayKeys: MegaPlayCryptoKeys? = null
 
+    // #498: Smart Pre-fetch Episode Cache (20-minute TTL, max 6 episodes)
+    private const val PREFETCH_TTL_MS = 20L * 60L * 1000L
+    private const val MAX_PREFETCH_ENTRIES = 6
+    private val prefetchCache = object : LinkedHashMap<String, Pair<Long, ResolvedStream>>(8, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Pair<Long, ResolvedStream>>?): Boolean {
+            return size > MAX_PREFETCH_ENTRIES
+        }
+    }
+    private val activePrefetches = java.util.Collections.synchronizedSet(mutableSetOf<String>())
+
+    private fun prefetchKey(animeId: String?, title: String, episodeNumber: Int, audioLanguage: String): String {
+        val base = animeId?.takeIf { it.isNotBlank() } ?: title.trim().lowercase()
+        return "$base|$episodeNumber|$audioLanguage"
+    }
+
+    private fun getCachedStream(key: String): ResolvedStream? {
+        synchronized(prefetchCache) {
+            val entry = prefetchCache[key] ?: return null
+            if (System.currentTimeMillis() - entry.first > PREFETCH_TTL_MS) {
+                prefetchCache.remove(key)
+                return null
+            }
+            return entry.second
+        }
+    }
+
+    private fun cacheResolvedStream(key: String, stream: ResolvedStream) {
+        synchronized(prefetchCache) {
+            prefetchCache[key] = System.currentTimeMillis() to stream
+        }
+    }
+
+    /**
+     * #498: Background pre-fetch for Ep N+1 while Ep N approaches completion.
+     */
+    suspend fun prefetchEpisode(
+        title: String,
+        episodeNumber: Int,
+        audioLanguage: String = "ja-JP",
+        alternativeTitle: String? = null,
+        animeId: String? = null,
+        context: Context? = null
+    ) {
+        if (episodeNumber <= 0) return
+        val key = prefetchKey(animeId, title, episodeNumber, audioLanguage)
+        if (getCachedStream(key) != null) return
+        if (!activePrefetches.add(key)) return
+        try {
+            Log.d(TAG, "Pre-fetching Ep $episodeNumber for '$title' ($audioLanguage)...")
+            resolve(
+                title = title,
+                episodeNumber = episodeNumber,
+                audioLanguage = audioLanguage,
+                alternativeTitle = alternativeTitle,
+                animeId = animeId,
+                context = context
+            )
+        } finally {
+            activePrefetches.remove(key)
+        }
+    }
+
     private val client = OkHttpClient.Builder()
         .connectTimeout(12, TimeUnit.SECONDS)
         .readTimeout(15, TimeUnit.SECONDS)
@@ -74,6 +137,18 @@ object AnimeStreamResolver {
         onStatusUpdate: (String) -> Unit = {}
     ): Result<ResolvedStream> = withContext(Dispatchers.IO) {
         try {
+            val cacheKey = prefetchKey(animeId, title, episodeNumber, audioLanguage)
+            getCachedStream(cacheKey)?.let { cached ->
+                Log.i(TAG, "Pre-fetch cache hit for '$title' Ep=$episodeNumber ($audioLanguage)")
+                onStatusUpdate("Ready (pre-fetched Ep $episodeNumber)")
+                return@withContext Result.success(cached)
+            }
+
+            fun cachedSuccess(stream: ResolvedStream): Result<ResolvedStream> {
+                cacheResolvedStream(cacheKey, stream)
+                return Result.success(stream)
+            }
+
             val isDubRequested = audioLanguage == "en-US"
             val audioLabel = if (isDubRequested) "English Dub" else "Japanese Sub"
             onStatusUpdate("Searching anime catalog ($audioLabel)...")
@@ -99,7 +174,7 @@ object AnimeStreamResolver {
                 )
                 if (megaDub != null) {
                     Log.i(TAG, "Resolved English Dub from MegaPlay for '$title' Ep $episodeNumber")
-                    return@withContext Result.success(megaDub)
+                    return@withContext cachedSuccess(megaDub)
                 }
 
                 // 2. Secondary English Dub source: kaa.lt (strictly TV-matched slugs)
@@ -113,7 +188,7 @@ object AnimeStreamResolver {
                     onStatusUpdate = onStatusUpdate
                 )
                 if (kaaDub != null) {
-                    return@withContext Result.success(kaaDub)
+                    return@withContext cachedSuccess(kaaDub)
                 }
 
                 // 3. Fallback to Japanese Sub if Dub truly doesn't exist for this episode
@@ -127,7 +202,7 @@ object AnimeStreamResolver {
                     onStatusUpdate = onStatusUpdate
                 )
                 if (kaaSub != null) {
-                    return@withContext Result.success(kaaSub)
+                    return@withContext cachedSuccess(kaaSub)
                 }
 
                 val megaSub = resolveFromMegaPlay(
@@ -138,7 +213,7 @@ object AnimeStreamResolver {
                     isFallback = true
                 )
                 if (megaSub != null) {
-                    return@withContext Result.success(megaSub)
+                    return@withContext cachedSuccess(megaSub)
                 }
             } else {
                 // Japanese Sub requested
@@ -152,7 +227,7 @@ object AnimeStreamResolver {
                     onStatusUpdate = onStatusUpdate
                 )
                 if (kaaSub != null) {
-                    return@withContext Result.success(kaaSub)
+                    return@withContext cachedSuccess(kaaSub)
                 }
 
                 // 2. Secondary Sub source: MegaPlay
@@ -165,7 +240,7 @@ object AnimeStreamResolver {
                     isFallback = false
                 )
                 if (megaSub != null) {
-                    return@withContext Result.success(megaSub)
+                    return@withContext cachedSuccess(megaSub)
                 }
 
                 // 3. Fallback to Dub if Sub is unavailable
@@ -178,7 +253,7 @@ object AnimeStreamResolver {
                     isFallback = true
                 )
                 if (megaDub != null) {
-                    return@withContext Result.success(megaDub)
+                    return@withContext cachedSuccess(megaDub)
                 }
 
                 val kaaDub = resolveFromKaa(
@@ -190,13 +265,14 @@ object AnimeStreamResolver {
                     onStatusUpdate = onStatusUpdate
                 )
                 if (kaaDub != null) {
-                    return@withContext Result.success(kaaDub)
+                    return@withContext cachedSuccess(kaaDub)
                 }
             }
 
             Result.failure(Exception("Could not find a playable stream for '$title' Episode $episodeNumber"))
         } catch (e: Exception) {
             Log.e(TAG, "Stream resolution failed", e)
+            com.example.novastreammobile.data.sync.AppDiagnosticsLog.recordError(TAG, "Resolve failed for $title Ep$episodeNumber", e)
             Result.failure(e)
         }
     }
@@ -331,12 +407,21 @@ object AnimeStreamResolver {
             if (tracks != null) {
                 for (i in 0 until tracks.length()) {
                     val t = tracks.optJSONObject(i) ?: continue
-                    if (t.optString("kind") == "captions") {
-                        val file = t.optString("file")
-                        val label = t.optString("label", "English")
-                        if (file.isNotBlank()) {
-                            subtitles.add(SubtitleTrack(url = file, lang = label))
+                    val kind = t.optString("kind").lowercase()
+                    val file = t.optString("file").trim()
+                    val isCaptionTrack = kind == "captions" || kind == "subtitles" ||
+                        (kind.isBlank() && (file.contains(".vtt", ignoreCase = true) ||
+                            file.contains(".srt", ignoreCase = true) ||
+                            file.contains(".ass", ignoreCase = true)))
+                    if (isCaptionTrack && file.isNotBlank()) {
+                        val resolvedFile = when {
+                            file.startsWith("http", ignoreCase = true) -> formatVideoUrl(file)
+                            file.startsWith("//") -> "https:$file"
+                            file.startsWith("/") -> "$MEGAPLAY_BASE_URL$file"
+                            else -> "$MEGAPLAY_BASE_URL/$file"
                         }
+                        val label = t.optString("label").ifBlank { t.optString("lang", "English") }
+                        subtitles.add(SubtitleTrack(url = resolvedFile, lang = label))
                     }
                 }
             }
@@ -377,7 +462,12 @@ object AnimeStreamResolver {
             val key = Regex("""SOURCE_ENC_KEY="([^"]+)"""").find(js)?.groupValues?.get(1)
             val iv = Regex("""SOURCE_ENC_IV="([^"]+)"""").find(js)?.groupValues?.get(1)
             val cdnSecret = Regex("""CDN_TOKEN_SECRET="([^"]+)"""").find(js)?.groupValues?.get(1)
-            val cdnEnabled = js.contains("cdnTokenEnable:!0") || js.contains("cdnTokenEnable:true")
+            // e1-player's isCdnTokenEnabled() defaults to true whenever CDN_TOKEN_SECRET is present
+            // unless explicitly disabled via cdnTokenEnable:false / !1 / "0"
+            val explicitlyDisabled = js.contains("cdnTokenEnable:!1") ||
+                js.contains("cdnTokenEnable:false") ||
+                js.contains("cdnTokenEnable:\"0\"")
+            val cdnEnabled = !cdnSecret.isNullOrBlank() && !explicitlyDisabled
 
             if (!key.isNullOrBlank() && !iv.isNullOrBlank()) {
                 val parsed = MegaPlayCryptoKeys(key, iv, cdnSecret, cdnEnabled)
@@ -444,19 +534,70 @@ object AnimeStreamResolver {
 
     private fun verifyHlsPlaylist(url: String, referer: String): Boolean {
         return try {
+            val origin = referer.trimEnd('/')
             val req = Request.Builder()
                 .url(url)
                 .get()
                 .header("User-Agent", CHROME_UA)
                 .header("Referer", referer)
+                .header("Origin", origin)
                 .build()
-            client.newCall(req).execute().use { resp ->
+            val body = client.newCall(req).execute().use { resp ->
                 if (!resp.isSuccessful) return false
-                val body = resp.body?.string() ?: return false
-                body.trimStart().startsWith("#EXTM3U")
+                resp.body?.string() ?: return false
+            }
+            if (!body.trimStart().startsWith("#EXTM3U")) return false
+
+            // Resolve first child playlist if this is a master playlist so we catch segment CDNs
+            // (e.g. vertexhub.bar) that return HTTP 403 while master.m3u8 still returns 200.
+            var mediaPlaylistUrl = url
+            var mediaPlaylistBody = body
+            if (body.contains("#EXT-X-STREAM-INF", ignoreCase = true)) {
+                val childRef = body.lineSequence()
+                    .map { it.trim() }
+                    .firstOrNull { it.isNotEmpty() && !it.startsWith("#") }
+                    ?: return false
+                mediaPlaylistUrl = resolvePlaylistRef(url, childRef)
+                val childReq = Request.Builder()
+                    .url(mediaPlaylistUrl)
+                    .get()
+                    .header("User-Agent", CHROME_UA)
+                    .header("Referer", referer)
+                    .header("Origin", origin)
+                    .build()
+                mediaPlaylistBody = client.newCall(childReq).execute().use { resp ->
+                    if (!resp.isSuccessful) return false
+                    resp.body?.string() ?: return false
+                }
+                if (!mediaPlaylistBody.trimStart().startsWith("#EXTM3U")) return false
+            }
+
+            val firstSegmentRef = mediaPlaylistBody.lineSequence()
+                .map { it.trim() }
+                .firstOrNull { it.isNotEmpty() && !it.startsWith("#") }
+                ?: return true
+            val firstSegmentUrl = resolvePlaylistRef(mediaPlaylistUrl, firstSegmentRef)
+            val segReq = Request.Builder()
+                .url(firstSegmentUrl)
+                .get()
+                .header("User-Agent", CHROME_UA)
+                .header("Referer", referer)
+                .header("Origin", origin)
+                .header("Range", "bytes=0-1023")
+                .build()
+            client.newCall(segReq).execute().use { segResp ->
+                segResp.isSuccessful
             }
         } catch (_: Exception) {
             false
+        }
+    }
+
+    private fun resolvePlaylistRef(baseUrl: String, ref: String): String {
+        return try {
+            java.net.URI(baseUrl).resolve(ref).toString()
+        } catch (_: Exception) {
+            formatVideoUrl(ref)
         }
     }
 
@@ -709,41 +850,42 @@ object AnimeStreamResolver {
             val data = JSONObject(unescaped)
 
             val sources = mutableListOf<StreamSource>()
-            val subtitles = mutableListOf<SubtitleTrack>()
+            val playerOrigin = try {
+                val u = java.net.URI(playerUrl)
+                "${u.scheme ?: "https"}://${u.host}"
+            } catch (_: Exception) {
+                KAA_BASE_URL
+            }
 
-            val manifest = data.optJSONArray("manifest")
-            var primaryUrl = ""
-            if (manifest != null) {
-                for (i in 0 until manifest.length()) {
-                    val item = manifest.optString(i)
-                    if (item.startsWith("http") || item.startsWith("//")) {
-                        primaryUrl = item
-                        break
-                    }
+            val unwrappedData = (unwrapAstroValue(data) as? JSONObject) ?: data
+            val manifestUrls = extractUrlList(unwrappedData.opt("manifest"))
+            val primaryUrl = manifestUrls.firstOrNull {
+                !it.contains(".mpd", ignoreCase = true)
+            } ?: manifestUrls.firstOrNull().orEmpty()
+
+            if (primaryUrl.isNotBlank()) {
+                val cleanUrl = formatVideoUrl(primaryUrl, playerOrigin)
+                if (!cleanUrl.contains(".mpd", ignoreCase = true)) {
+                    sources.add(
+                        StreamSource(
+                            url = cleanUrl,
+                            quality = unwrappedData.optString("quality", "1080p"),
+                            isM3U8 = cleanUrl.contains(".m3u8") || cleanUrl.contains("hls") || unwrappedData.optBoolean("hls", true)
+                        )
+                    )
                 }
             }
 
-            if (primaryUrl.isNotBlank()) {
-                val cleanUrl = formatVideoUrl(primaryUrl)
-                sources.add(
-                    StreamSource(
-                        url = cleanUrl,
-                        quality = data.optString("quality", "1080p"),
-                        isM3U8 = cleanUrl.contains(".m3u8") || cleanUrl.contains("hls") || data.optBoolean("hls", true)
-                    )
-                )
-            }
-
             try {
-                val qualities = data.optJSONArray("qualities")
+                val qualities = unwrappedData.optJSONArray("qualities")
                 if (qualities != null) {
                     for (i in 0 until qualities.length()) {
                         val qObj = qualities.optJSONObject(i) ?: continue
                         val qUrl = qObj.optString("url")
                         val qLabel = qObj.optString("quality", "HD")
                         if (qUrl.isNotBlank()) {
-                            val formatted = formatVideoUrl(qUrl)
-                            if (sources.none { it.url == formatted }) {
+                            val formatted = formatVideoUrl(qUrl, playerOrigin)
+                            if (!formatted.contains(".mpd", ignoreCase = true) && sources.none { it.url == formatted }) {
                                 sources.add(
                                     StreamSource(
                                         url = formatted,
@@ -757,19 +899,7 @@ object AnimeStreamResolver {
                 }
             } catch (_: Exception) {}
 
-            try {
-                val subs = data.optJSONArray("subtitles")
-                if (subs != null) {
-                    for (i in 0 until subs.length()) {
-                        val sObj = subs.optJSONObject(i) ?: continue
-                        val src = sObj.optString("src")
-                        val lang = sObj.optString("name", "English")
-                        if (src.isNotBlank()) {
-                            subtitles.add(SubtitleTrack(url = formatVideoUrl(src), lang = lang))
-                        }
-                    }
-                }
-            } catch (_: Exception) {}
+            val subtitles = extractKaaSubtitles(data.opt("subtitles"), playerOrigin)
 
             if (sources.isNotEmpty()) {
                 val refererUrl = if (playerUrl.contains("krussdomi")) "https://krussdomi.com/" else "$KAA_BASE_URL/"
@@ -787,11 +917,78 @@ object AnimeStreamResolver {
         return null
     }
 
-    private fun formatVideoUrl(url: String): String {
+    internal fun unwrapAstroValue(raw: Any?): Any? {
+        return when (raw) {
+            is JSONArray -> {
+                val firstFlag = (raw.opt(0) as? Number)?.toInt()
+                if (raw.length() == 2 && (firstFlag == 0 || firstFlag == 1)) {
+                    unwrapAstroValue(raw.opt(1))
+                } else {
+                    JSONArray().apply {
+                        for (i in 0 until raw.length()) {
+                            put(unwrapAstroValue(raw.opt(i)))
+                        }
+                    }
+                }
+            }
+            is JSONObject -> {
+                JSONObject().apply {
+                    val keys = raw.keys()
+                    while (keys.hasNext()) {
+                        val k = keys.next()
+                        put(k, unwrapAstroValue(raw.opt(k)))
+                    }
+                }
+            }
+            else -> raw
+        }
+    }
+
+    internal fun extractKaaSubtitles(rawSubs: Any?, baseOrigin: String = KAA_BASE_URL): List<SubtitleTrack> {
+        val list = mutableListOf<SubtitleTrack>()
+        try {
+            val unwrapped = unwrapAstroValue(rawSubs)
+            val arr = unwrapped as? JSONArray ?: return list
+            for (i in 0 until arr.length()) {
+                val sObj = arr.optJSONObject(i) ?: continue
+                val src = sObj.optString("src").ifBlank { sObj.optString("file") }.trim()
+                val label = sObj.optString("name").ifBlank {
+                    sObj.optString("label").ifBlank { sObj.optString("language", "English") }
+                }
+                if (src.isNotBlank()) {
+                    val cleanUrl = formatVideoUrl(src, baseOrigin)
+                    if (list.none { it.url == cleanUrl }) {
+                        list.add(SubtitleTrack(url = cleanUrl, lang = label))
+                    }
+                }
+            }
+        } catch (_: Exception) {}
+        return list
+    }
+
+    private fun extractUrlList(raw: Any?): List<String> {
+        val out = mutableListOf<String>()
+        when (raw) {
+            is String -> if (raw.startsWith("http") || raw.startsWith("//") || raw.startsWith("/")) out.add(raw)
+            is JSONArray -> {
+                for (i in 0 until raw.length()) {
+                    val item = raw.optString(i)
+                    if (item.startsWith("http") || item.startsWith("//") || item.startsWith("/")) {
+                        out.add(item)
+                    }
+                }
+            }
+        }
+        return out
+    }
+
+    private fun formatVideoUrl(url: String, baseOrigin: String = KAA_BASE_URL): String {
+        val trimmed = url.trim().replace(Regex("^(https?:)//+"), "$1//")
         return when {
-            url.startsWith("//") -> "https:$url"
-            !url.startsWith("http") -> "https://$url"
-            else -> url
+            trimmed.startsWith("//") -> "https:${trimmed.replace(Regex("^/+"), "//")}"
+            trimmed.startsWith("/") -> "${baseOrigin.trimEnd('/')}$trimmed"
+            !trimmed.startsWith("http", ignoreCase = true) -> "https://$trimmed"
+            else -> trimmed
         }
     }
 

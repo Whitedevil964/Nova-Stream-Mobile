@@ -257,4 +257,43 @@ class DetailViewModel(
             )
         }
     }
+
+    fun markAllEpisodesWatched(
+        animeId: String,
+        displayTitle: String,
+        displayPoster: String,
+        totalEpisodes: Int
+    ) {
+        if (totalEpisodes <= 0) return
+        val cappedCount = totalEpisodes.coerceAtMost(2000)
+        val now = System.currentTimeMillis()
+        viewModelScope.launch(Dispatchers.IO) {
+            for (ep in 1..cappedCount) {
+                watchHistoryRepository.updateProgress(
+                    WatchHistoryEntity(
+                        videoId = "$animeId-ep$ep",
+                        animeId = animeId,
+                        animeTitle = displayTitle,
+                        episodeNumber = ep,
+                        posterUrl = displayPoster,
+                        progressTime = 1440f,
+                        duration = 1440f,
+                        isWatched = true,
+                        updatedAt = now
+                    )
+                )
+            }
+            val existingAnime = animeRepository.getAnime(animeId)
+            if (existingAnime != null) {
+                animeRepository.upsertAnime(
+                    existingAnime.copy(
+                        watchedEpisodes = maxOf(existingAnime.watchedEpisodes, cappedCount),
+                        totalEpisodes = maxOf(existingAnime.totalEpisodes, cappedCount),
+                        status = "completed",
+                        updatedAt = now
+                    )
+                )
+            }
+        }
+    }
 }

@@ -60,7 +60,7 @@ class NewEpisodeWorker(
                     val id = anime.id.toIntOrNull() ?: continue
                     val res = ApiClient.api.getAnimeDetails(id)
                     val details = res.data
-                    val resolvedTitle = details.title_english?.takeIf { it.isNotBlank() } ?: details.title ?: anime.title
+                    val resolvedTitle = details.title_english?.takeIf { it.isNotBlank() } ?: details.title.ifBlank { anime.title }
                     val latestEpisodes = EpisodeCountResolver.resolve(id, resolvedTitle, details.episodes)
                     val knownEpisodes = anime.totalEpisodes
 
@@ -79,6 +79,23 @@ class NewEpisodeWorker(
                 } catch (e: Exception) {
                     Log.w(TAG, "Error checking updates for ${anime.title}: ${e.message}")
                 }
+            }
+
+            // Check GitHub Releases for a newer app version once per release tag
+            try {
+                val updateResult = AppUpdateManager.checkForUpdate(applicationContext, ignoreSkipped = false)
+                val update = updateResult.getOrNull()
+                if (update != null &&
+                    com.example.novastreammobile.data.local.UserPreferences.getLastNotifiedUpdateVersion(applicationContext) != update.tagName
+                ) {
+                    NovaStreamNotificationHelper.showAppUpdateNotification(applicationContext, update)
+                    com.example.novastreammobile.data.local.UserPreferences.setLastNotifiedUpdateVersion(
+                        applicationContext,
+                        update.tagName
+                    )
+                }
+            } catch (e: Exception) {
+                Log.w(TAG, "Background app update check failed: ${e.message}")
             }
 
             Result.success()

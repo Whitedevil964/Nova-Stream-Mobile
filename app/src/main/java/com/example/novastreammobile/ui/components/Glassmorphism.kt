@@ -8,9 +8,13 @@ import androidx.compose.ui.composed
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.asComposeRenderEffect
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalContext
+import com.example.novastreammobile.data.local.UserPreferences
 
 fun Modifier.glassmorphismBlur(radius: Float = 20f): Modifier = composed {
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+    val context = LocalContext.current
+    val lowRamMode = UserPreferences.getLowRamMode(context)
+    if (!lowRamMode && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
         this.graphicsLayer {
             renderEffect = RenderEffect.createBlurEffect(
                 radius,
@@ -21,9 +25,12 @@ fun Modifier.glassmorphismBlur(radius: Float = 20f): Modifier = composed {
         }
     } else {
         // Fallback for older Android versions
+        val surfaceFallback = com.example.novastreammobile.theme.NovaThemeTokens
+            .forPreset(com.example.novastreammobile.theme.NovaThemeState.preset, com.example.novastreammobile.theme.NovaThemeState.oledBlack)
+            .surface
         this.drawWithContent {
             drawContent()
-            drawRect(color = com.example.novastreammobile.theme.CinemaBaseBlack.copy(alpha = 0.85f))
+            drawRect(color = surfaceFallback.copy(alpha = 0.88f))
         }
     }
 }

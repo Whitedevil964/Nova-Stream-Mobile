@@ -8,6 +8,13 @@ import com.example.novastreammobile.data.scraper.SubtitleTrack
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.channelFlow
+import kotlinx.coroutines.flow.firstOrNull
+import kotlinx.coroutines.flow.lastOrNull
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import okhttp3.FormBody
 import okhttp3.OkHttpClient
@@ -37,7 +44,8 @@ data class HindiEpisode(
     val number: Int,
     val title: String,
     val episodeUrl: String,
-    val thumbnailUrl: String? = null
+    val thumbnailUrl: String? = null,
+    val seasonNumber: Int = 1
 )
 
 data class HindiAnimeDetail(
@@ -49,9 +57,15 @@ data class HindiAnimeDetail(
     val episodes: List<HindiEpisode>
 )
 
+data class HindiSourceConfig(
+    val name: String,
+    val baseUrl: String,
+    val priority: Int
+)
+
 /**
  * Self-contained repository & stream extractor for the dedicated Hindi Dub section.
- * Completely isolated from the main Sub/English Dub pipeline.
+ * Isolated from the main Sub/English Dub catalog while supporting Library, History, and Offline Vault.
  */
 object HindiAnimeRepository {
     private const val TAG = "HindiAnimeRepository"
@@ -60,6 +74,49 @@ object HindiAnimeRepository {
 
     private const val WAW_BASE = "https://watchanimeworld.one"
     private const val ANIMESALT_BASE = "https://animesalt.cx"
+    private const val ANIMESALT_MIRROR_BASE = "https://animesalt.at"
+    private const val PROVIDER_META_PREFIX = "hindi_meta:"
+
+    val HINDI_SOURCES = listOf(
+        HindiSourceConfig(name = "WatchAnimeWorld", baseUrl = WAW_BASE, priority = 0),
+        HindiSourceConfig(name = "AnimeSalt", baseUrl = ANIMESALT_BASE, priority = 1),
+        HindiSourceConfig(name = "AnimeSalt Mirror", baseUrl = ANIMESALT_MIRROR_BASE, priority = 2)
+    )
+
+    fun toLibraryId(item: HindiAnimeItem): String =
+        if (item.id.startsWith("hindi_")) item.id else "hindi_${item.id}"
+
+    fun toVideoId(hindiAnimeId: String, seasonNumber: Int, episodeNumber: Int): String =
+        "$hindiAnimeId-s${seasonNumber}-ep$episodeNumber"
+
+    fun encodeProviderMeta(item: HindiAnimeItem): String {
+        val obj = JSONObject().apply {
+            put("id", item.id)
+            put("title", item.title)
+            put("posterUrl", item.posterUrl)
+            put("pageUrl", item.pageUrl)
+            put("isMovie", item.isMovie)
+            put("sourceName", item.sourceName)
+        }
+        return "$PROVIDER_META_PREFIX$obj"
+    }
+
+    fun decodeProviderMeta(provider: String?): HindiAnimeItem? {
+        if (provider.isNullOrBlank() || !provider.startsWith(PROVIDER_META_PREFIX)) return null
+        return try {
+            val obj = JSONObject(provider.removePrefix(PROVIDER_META_PREFIX))
+            HindiAnimeItem(
+                id = obj.optString("id"),
+                title = obj.optString("title"),
+                posterUrl = obj.optString("posterUrl"),
+                pageUrl = obj.optString("pageUrl"),
+                isMovie = obj.optBoolean("isMovie", false),
+                sourceName = obj.optString("sourceName", "WatchAnimeWorld")
+            ).takeIf { it.id.isNotBlank() && it.pageUrl.isNotBlank() }
+        } catch (_: Exception) {
+            null
+        }
+    }
 
     private val client = OkHttpClient.Builder()
         .connectTimeout(12, TimeUnit.SECONDS)
@@ -70,51 +127,104 @@ object HindiAnimeRepository {
         .build()
 
     suspend fun fetchHindiCatalog(page: Int = 1): List<HindiAnimeItem> = withContext(Dispatchers.IO) {
+        fetchHindiCatalogProgressive(page).lastOrNull().orEmpty()
+    }
+
+    /**
+     * Queries every Hindi Dub source concurrently and emits the deduplicated catalog immediately
+     * as each site responds ("first-responder wins" display speed, WatchAnimeWorld priority on merge).
+     */
+    fun fetchHindiCatalogProgressive(page: Int = 1): Flow<List<HindiAnimeItem>> = channelFlow {
+        val mutex = Mutex()
+        val resultsByPriority = sortedMapOf<Int, List<HindiAnimeItem>>()
+
         coroutineScope {
-            val wawUrl = if (page <= 1) "$WAW_BASE/category/language/hindi/" else "$WAW_BASE/category/language/hindi/page/$page/"
-            val asUrl = if (page <= 1) "$ANIMESALT_BASE/category/language/hindi/" else "$ANIMESALT_BASE/category/language/hindi/page/$page/"
-
-            val asDeferred = async { fetchAndParseCards(asUrl, "AnimeSalt") }
-            val wawDeferred = async { fetchAndParseCards(wawUrl, "WatchAnimeWorld") }
-
-            // Prioritize AnimeSalt so full multi-season series (e.g. One Piece S1-S21) win deduplication
-            val combined = asDeferred.await() + wawDeferred.await()
-            deduplicateItems(combined)
+            HINDI_SOURCES.forEach { source ->
+                launch(Dispatchers.IO) {
+                    val catalogUrl = if (page <= 1) {
+                        "${source.baseUrl}/category/language/hindi/"
+                    } else {
+                        "${source.baseUrl}/category/language/hindi/page/$page/"
+                    }
+                    val items = fetchAndParseCards(catalogUrl, source.name)
+                    if (items.isNotEmpty()) {
+                        val mergedSnapshot = mutex.withLock {
+                            resultsByPriority[source.priority] = items
+                            mergePrioritizedBuckets(resultsByPriority)
+                        }
+                        trySend(mergedSnapshot)
+                    }
+                }
+            }
         }
     }
 
     suspend fun searchHindiAnime(query: String): List<HindiAnimeItem> = withContext(Dispatchers.IO) {
+        searchHindiAnimeProgressive(query).lastOrNull().orEmpty()
+    }
+
+    /**
+     * Searches every Hindi Dub source concurrently and streams back results as soon as any site responds first.
+     */
+    fun searchHindiAnimeProgressive(query: String): Flow<List<HindiAnimeItem>> = channelFlow {
         val clean = query.trim()
-        if (clean.isBlank()) return@withContext emptyList()
+        if (clean.isBlank()) {
+            trySend(emptyList())
+            return@channelFlow
+        }
         val encoded = URLEncoder.encode(clean, "UTF-8")
+        val mutex = Mutex()
+        val resultsByPriority = sortedMapOf<Int, List<HindiAnimeItem>>()
 
         coroutineScope {
-            val asDeferred = async { fetchAndParseCards("$ANIMESALT_BASE/?s=$encoded", "AnimeSalt") }
-            val wawDeferred = async { fetchAndParseCards("$WAW_BASE/?s=$encoded", "WatchAnimeWorld") }
-
-            val combined = asDeferred.await() + wawDeferred.await()
-            deduplicateItems(combined)
+            HINDI_SOURCES.forEach { source ->
+                launch(Dispatchers.IO) {
+                    val items = fetchAndParseCards("${source.baseUrl}/?s=$encoded", source.name)
+                    if (items.isNotEmpty()) {
+                        val mergedSnapshot = mutex.withLock {
+                            resultsByPriority[source.priority] = items
+                            mergePrioritizedBuckets(resultsByPriority)
+                        }
+                        trySend(mergedSnapshot)
+                    }
+                }
+            }
         }
     }
 
     suspend fun fetchDetail(item: HindiAnimeItem): HindiAnimeDetail = withContext(Dispatchers.IO) {
-        // If item originated from WatchAnimeWorld, check if AnimeSalt has a more complete entry (e.g. more seasons)
+        // WatchAnimeWorld is primary; prefer WatchAnimeWorld when available, falling back to AnimeSalt if empty/unavailable
         var effectiveItem = item
         var html = fetchHtml(item.pageUrl, siteRootOf(item.pageUrl))
-        if (!item.isMovie && item.sourceName != "AnimeSalt") {
-            val slug = item.pageUrl.trimEnd('/').substringAfterLast('/')
-            val asCandidateUrl = "$ANIMESALT_BASE/series/$slug/"
+        val slug = item.pageUrl.trimEnd('/').substringAfterLast('/')
+        val pathSegment = if (item.isMovie) "movies" else "series"
+
+        if (item.sourceName != "WatchAnimeWorld") {
+            val wawCandidateUrl = "$WAW_BASE/$pathSegment/$slug/"
+            val wawHtml = fetchHtml(wawCandidateUrl, "$WAW_BASE/")
+            if (!wawHtml.isNullOrBlank()) {
+                val hasContent = if (item.isMovie) {
+                    wawHtml.contains("<iframe", ignoreCase = true)
+                } else {
+                    parseSeasons(wawHtml).isNotEmpty() || parseEpisodesFromHtml(wawHtml, item.posterUrl).isNotEmpty()
+                }
+                if (hasContent || html.isNullOrBlank()) {
+                    effectiveItem = item.copy(
+                        pageUrl = wawCandidateUrl,
+                        sourceName = "WatchAnimeWorld"
+                    )
+                    html = wawHtml
+                }
+            }
+        } else if (html.isNullOrBlank()) {
+            val asCandidateUrl = "$ANIMESALT_BASE/$pathSegment/$slug/"
             val asHtml = fetchHtml(asCandidateUrl, "$ANIMESALT_BASE/")
             if (!asHtml.isNullOrBlank()) {
-                val wawSeasonsCount = html?.let { parseSeasons(it).size } ?: 0
-                val asSeasonsCount = parseSeasons(asHtml).size
-                if (asSeasonsCount > wawSeasonsCount) {
-                    effectiveItem = item.copy(
-                        pageUrl = asCandidateUrl,
-                        sourceName = "AnimeSalt"
-                    )
-                    html = asHtml
-                }
+                effectiveItem = item.copy(
+                    pageUrl = asCandidateUrl,
+                    sourceName = "AnimeSalt"
+                )
+                html = asHtml
             }
         }
 
@@ -149,12 +259,13 @@ object HindiAnimeRepository {
         }
 
         val seasons = parseSeasons(html)
+        val firstSeasonNumber = seasons.firstOrNull()?.seasonNumber ?: 1
         val firstSeasonEpisodes = if (seasons.isNotEmpty()) {
             val firstSeason = seasons.first()
             fetchSeasonEpisodes(effectiveItem.pageUrl, firstSeason.postId, firstSeason.seasonNumber)
-                .ifEmpty { parseEpisodesFromHtml(html, effectiveItem.posterUrl) }
+                .ifEmpty { parseEpisodesFromHtml(html, effectiveItem.posterUrl, firstSeasonNumber) }
         } else {
-            parseEpisodesFromHtml(html, effectiveItem.posterUrl)
+            parseEpisodesFromHtml(html, effectiveItem.posterUrl, 1)
         }
 
         HindiAnimeDetail(
@@ -193,47 +304,70 @@ object HindiAnimeRepository {
                 resp.body?.string()
             } ?: return@withContext emptyList()
 
-            parseEpisodesFromHtml(html, null)
+            parseEpisodesFromHtml(html, null, seasonNumber)
         } catch (e: Exception) {
             Log.w(TAG, "Failed loading season $seasonNumber for post $postId: ${e.message}")
             emptyList()
         }
     }
 
+    // #498: Smart Pre-fetch cache for Hindi episodes (20-min TTL, max 6)
+    private val hindiPrefetchCache = object : LinkedHashMap<String, Pair<Long, ResolvedStream>>(8, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Pair<Long, ResolvedStream>>?): Boolean {
+            return size > 6
+        }
+    }
+    private val activeHindiPrefetches = java.util.Collections.synchronizedSet(mutableSetOf<String>())
+
+    suspend fun prefetchHindiEpisodeStream(episodeUrl: String) {
+        if (episodeUrl.isBlank()) return
+        synchronized(hindiPrefetchCache) {
+            val cached = hindiPrefetchCache[episodeUrl]
+            if (cached != null && System.currentTimeMillis() - cached.first < 20L * 60_000L) return
+        }
+        if (!activeHindiPrefetches.add(episodeUrl)) return
+        try {
+            Log.d(TAG, "Pre-fetching Hindi episode stream: $episodeUrl")
+            resolveHindiEpisodeStream(episodeUrl)
+        } finally {
+            activeHindiPrefetches.remove(episodeUrl)
+        }
+    }
+
     suspend fun resolveHindiEpisodeStream(episodeUrl: String): Result<ResolvedStream> = withContext(Dispatchers.IO) {
         try {
-            val siteRoot = siteRootOf(episodeUrl)
-            val html = fetchHtml(episodeUrl, "$siteRoot/")
-                ?: return@withContext Result.failure(Exception("Could not load Hindi episode page"))
-
-            // Collect FirePlayer embeds first (ravok.buzz, play.zephyrix.org, or any /video/{hex} player)
-            val iframeUrls = Regex("""<iframe[^>]+(?:src|data-src)="([^"]+)"""", RegexOption.IGNORE_CASE)
-                .findAll(html)
-                .map { formatUrl(it.groupValues[1], siteRoot) }
-                .distinct()
-                .toList()
-
-            val firePlayerEmbeds = iframeUrls.filter {
-                it.contains("/video/", ignoreCase = true)
-            }
-
-            for (embedUrl in firePlayerEmbeds) {
-                val resolved = extractFromFirePlayer(embedUrl, "$siteRoot/")
-                if (resolved != null) {
-                    return@withContext Result.success(resolved)
+            synchronized(hindiPrefetchCache) {
+                val cached = hindiPrefetchCache[episodeUrl]
+                if (cached != null && System.currentTimeMillis() - cached.first < 20L * 60_000L) {
+                    Log.i(TAG, "Pre-fetch cache hit for Hindi episode $episodeUrl")
+                    return@withContext Result.success(cached.second)
                 }
             }
 
-            // Fallback to MegaPlay embeds for Sub/Multi-season arcs (e.g. One Piece S2-S19)
-            val megaPlayEmbeds = iframeUrls.filter {
-                it.contains("megaplay.buzz/stream/", ignoreCase = true)
-            }.sortedBy { if (it.endsWith("/sub")) 0 else 1 }
+            val primaryResolved = resolveSinglePageStream(episodeUrl)
+            if (primaryResolved != null) {
+                synchronized(hindiPrefetchCache) {
+                    hindiPrefetchCache[episodeUrl] = System.currentTimeMillis() to primaryResolved
+                }
+                return@withContext Result.success(primaryResolved)
+            }
 
-            for (embedUrl in megaPlayEmbeds) {
-                val streamType = if (embedUrl.contains("/dub", ignoreCase = true)) "dub" else "sub"
-                val resolved = AnimeStreamResolver.extractFromMegaPlayEmbedUrl(embedUrl, streamType, isFallback = true)
-                if (resolved != null) {
-                    return@withContext Result.success(resolved)
+            // Cross-source mirror race: queries remaining mirrors concurrently and returns whichever responds 1st
+            val mirrorUrls = buildMirrorEpisodeUrls(episodeUrl)
+            if (mirrorUrls.isNotEmpty()) {
+                Log.i(TAG, "Primary Hindi stream failed for $episodeUrl, racing mirrors $mirrorUrls")
+                val fastestMirror = channelFlow {
+                    mirrorUrls.forEach { mirrorUrl ->
+                        launch {
+                            resolveSinglePageStream(mirrorUrl)?.let { trySend(it) }
+                        }
+                    }
+                }.firstOrNull()
+                if (fastestMirror != null) {
+                    synchronized(hindiPrefetchCache) {
+                        hindiPrefetchCache[episodeUrl] = System.currentTimeMillis() to fastestMirror
+                    }
+                    return@withContext Result.success(fastestMirror)
                 }
             }
 
@@ -242,6 +376,56 @@ object HindiAnimeRepository {
             Log.e(TAG, "Failed resolving Hindi episode stream for $episodeUrl", e)
             Result.failure(e)
         }
+    }
+
+    private suspend fun resolveSinglePageStream(episodeUrl: String): ResolvedStream? {
+        val siteRoot = siteRootOf(episodeUrl)
+        val html = fetchHtml(episodeUrl, "$siteRoot/") ?: return null
+
+        // Collect FirePlayer embeds first (ravok.buzz, play.zephyrix.org, or any /video/{hex} player)
+        val iframeUrls = Regex("""<iframe[^>]+(?:src|data-src)="([^"]+)"""", RegexOption.IGNORE_CASE)
+            .findAll(html)
+            .map { formatUrl(it.groupValues[1], siteRoot) }
+            .distinct()
+            .toList()
+
+        val firePlayerEmbeds = iframeUrls.filter {
+            it.contains("/video/", ignoreCase = true)
+        }
+
+        for (embedUrl in firePlayerEmbeds) {
+            val resolved = extractFromFirePlayer(embedUrl, "$siteRoot/")
+            if (resolved != null) {
+                return resolved
+            }
+        }
+
+        // Fallback to MegaPlay embeds for Sub/Multi-season arcs
+        val megaPlayEmbeds = iframeUrls.filter {
+            it.contains("megaplay.buzz/stream/", ignoreCase = true)
+        }.sortedBy { if (it.endsWith("/sub")) 0 else 1 }
+
+        for (embedUrl in megaPlayEmbeds) {
+            val streamType = if (embedUrl.contains("/dub", ignoreCase = true)) "dub" else "sub"
+            val resolved = AnimeStreamResolver.extractFromMegaPlayEmbedUrl(embedUrl, streamType, isFallback = true)
+            if (resolved != null) {
+                return resolved
+            }
+        }
+        return null
+    }
+
+    internal fun buildMirrorEpisodeUrl(episodeUrl: String): String? =
+        buildMirrorEpisodeUrls(episodeUrl).firstOrNull()
+
+    internal fun buildMirrorEpisodeUrls(episodeUrl: String): List<String> {
+        val origin = HINDI_SOURCES.firstOrNull { episodeUrl.startsWith(it.baseUrl, ignoreCase = true) }
+            ?: return emptyList()
+        val path = episodeUrl.removePrefix(origin.baseUrl)
+        return HINDI_SOURCES
+            .filter { !it.baseUrl.equals(origin.baseUrl, ignoreCase = true) }
+            .sortedBy { it.priority }
+            .map { it.baseUrl + path }
     }
 
     // -------------------------------------------------------------------------
@@ -424,7 +608,11 @@ object HindiAnimeRepository {
         return list.sortedBy { it.seasonNumber }
     }
 
-    private fun parseEpisodesFromHtml(html: String, fallbackThumb: String?): List<HindiEpisode> {
+    private fun parseEpisodesFromHtml(
+        html: String,
+        fallbackThumb: String?,
+        seasonNumber: Int = 1
+    ): List<HindiEpisode> {
         val list = mutableListOf<HindiEpisode>()
         val seenUrls = mutableSetOf<String>()
         val articleRegex = Regex("""<article[^>]*episodes[^>]*>(.*?)</article>""", RegexOption.DOT_MATCHES_ALL)
@@ -454,7 +642,8 @@ object HindiAnimeRepository {
                     number = parsedNum,
                     title = epTitle,
                     episodeUrl = epUrl,
-                    thumbnailUrl = thumb
+                    thumbnailUrl = thumb,
+                    seasonNumber = seasonNumber
                 )
             )
             seqIndex++
@@ -489,6 +678,16 @@ object HindiAnimeRepository {
             .toList()
     }
 
+    internal fun mergePrioritizedBuckets(buckets: Map<Int, List<HindiAnimeItem>>): List<HindiAnimeItem> {
+        val combined = buckets.toSortedMap().values.flatten()
+        return deduplicateItems(combined)
+    }
+
+    internal fun mergeCatalogSources(
+        primary: List<HindiAnimeItem>,
+        secondary: List<HindiAnimeItem>
+    ): List<HindiAnimeItem> = deduplicateItems(primary + secondary)
+
     private fun deduplicateItems(items: List<HindiAnimeItem>): List<HindiAnimeItem> {
         val seen = mutableSetOf<String>()
         val result = mutableListOf<HindiAnimeItem>()
@@ -521,7 +720,7 @@ object HindiAnimeRepository {
 
     private fun siteRootOf(url: String): String {
         val match = Regex("""^(https?://[^/]+)""").find(url)
-        return match?.groupValues?.get(1) ?: ANIMESALT_BASE
+        return match?.groupValues?.get(1) ?: WAW_BASE
     }
 
     private fun formatUrl(url: String, siteRoot: String): String {

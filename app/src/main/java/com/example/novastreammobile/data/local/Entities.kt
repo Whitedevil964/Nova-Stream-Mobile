@@ -44,6 +44,20 @@ data class DownloadEntity(
     val progress: Float = 0.0f,
     val status: String = "DOWNLOADING", // "RESOLVING", "DOWNLOADING", "COMPLETED", "FAILED"
     val errorMessage: String? = null,
-    val downloadedAt: Long = System.currentTimeMillis()
-)
+    val downloadedAt: Long = System.currentTimeMillis(),
+    val audioLanguage: String = "ja-JP"
+) {
+    fun audioDisplayBadge(): String {
+        return formatDownloadAudioBadge(audioLanguage)
+    }
+}
+
+fun formatDownloadAudioBadge(audioLanguage: String): String {
+    val norm = audioLanguage.trim().lowercase()
+    return when {
+        norm.startsWith("hi") || norm.contains("hindi") -> "HINDI"
+        norm.startsWith("en") || norm.contains("dub") -> "DUB"
+        else -> "SUB"
+    }
+}
 

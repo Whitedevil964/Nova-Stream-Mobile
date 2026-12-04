@@ -4,10 +4,14 @@ import androidx.compose.animation.*
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.List
@@ -30,10 +34,13 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.novastreammobile.theme.CinemaAccent
-import com.example.novastreammobile.theme.CinemaElevated
+import com.example.novastreammobile.theme.NovaTheme
 import com.example.novastreammobile.ui.components.AmbientBackground
+import com.example.novastreammobile.ui.components.NovaBottomNavBar
+import com.example.novastreammobile.ui.components.NovaQuickProfileThemeSheet
+import com.example.novastreammobile.ui.components.NovaTopBar
 import com.example.novastreammobile.ui.detail.AnimeDetailScreen
+import kotlinx.coroutines.launch
 import com.example.novastreammobile.ui.discover.DiscoverScreen
 import com.example.novastreammobile.ui.hindi.HindiDetailScreen
 import com.example.novastreammobile.ui.hindi.HindiDubScreen
@@ -41,9 +48,11 @@ import com.example.novastreammobile.ui.library.LibraryScreen
 import com.example.novastreammobile.ui.player.PlayerScreen
 import com.example.novastreammobile.ui.settings.SettingsScreen
 import com.example.novastreammobile.ui.stats.StatsScreen
+import com.example.novastreammobile.ui.stats.WrappedScreen
 
 sealed class AppScreen {
     object MainFeed : AppScreen()
+    object Wrapped : AppScreen()
     data class Detail(val animeId: String, val title: String, val poster: String) : AppScreen()
     data class Player(
         val animeId: String,
@@ -56,10 +65,12 @@ sealed class AppScreen {
     ) : AppScreen()
     data class HindiDetail(val item: HindiAnimeItem) : AppScreen()
     data class HindiPlayer(
+        val animeId: String,
         val episodes: List<HindiEpisode>,
         val currentIndex: Int,
         val animeTitle: String,
-        val posterUrl: String
+        val posterUrl: String,
+        val localFilePath: String? = null
     ) : AppScreen()
 }
 
@@ -75,12 +86,101 @@ fun MainScreen(
 
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
+    val coroutineScope = rememberCoroutineScope()
+    val colors = NovaTheme.colors
+    val authState by com.example.novastreammobile.data.sync.AuthManager.userState.collectAsState()
+    val signedInUser = authState.takeIf { it.isSignedIn }
     val networkMonitor = remember { NetworkMonitor(context) }
     val isOnline by networkMonitor.isOnline.collectAsState(initial = true)
+
+    // Ensure exiting any Player screen smoothly returns the app to Portrait (Netflix-style)
+    var wasInPlayer by remember { mutableStateOf(false) }
+    LaunchedEffect(currentScreen) {
+        val inPlayer = currentScreen is AppScreen.Player || currentScreen is AppScreen.HindiPlayer
+        if (inPlayer) {
+            wasInPlayer = true
+        } else if (wasInPlayer) {
+            wasInPlayer = false
+            val act = context as? android.app.Activity
+            act?.requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+            kotlinx.coroutines.delay(900)
+            if (currentScreen !is AppScreen.Player && currentScreen !is AppScreen.HindiPlayer) {
+                act?.requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+            }
+        }
+    }
+
+    var showProfileThemeSheet by remember { mutableStateOf(false) }
+    var discoverSearchVisible by remember { mutableStateOf(false) }
 
     // Current selected anime details for back navigation from Player
     var currentDetailAnime by remember { mutableStateOf<AppScreen.Detail?>(initialDeepLink) }
     var currentHindiDetail by remember { mutableStateOf<AppScreen.HindiDetail?>(null) }
+
+    var availableUpdate by remember { mutableStateOf<com.example.novastreammobile.data.sync.AppUpdateInfo?>(null) }
+    var hasPendingUpdateBadge by remember { mutableStateOf(false) }
+    val openUpdateCheckRequested by com.example.novastreammobile.MainActivity.openUpdateCheckRequested
+
+    // Show cached pending update immediately on launch + check GitHub Releases every launch (5 min cooldown)
+    LaunchedEffect(Unit) {
+        com.example.novastreammobile.data.sync.AppUpdateManager.getCachedUpdateIfValid(context)?.let {
+            availableUpdate = it
+            hasPendingUpdateBadge = true
+        }
+        val lastCheck = com.example.novastreammobile.data.local.UserPreferences.getLastUpdateCheckTimestamp(context)
+        val elapsedMs = System.currentTimeMillis() - lastCheck
+        if (elapsedMs > 5 * 60 * 1000L) {
+            val res = com.example.novastreammobile.data.sync.AppUpdateManager.checkForUpdate(
+                context = context,
+                ignoreSkipped = false
+            )
+            res.getOrNull()?.let {
+                availableUpdate = it
+                hasPendingUpdateBadge = true
+            }
+        }
+    }
+
+    if (showProfileThemeSheet) {
+        NovaQuickProfileThemeSheet(
+            signedInUser = signedInUser,
+            onOpenAccountSettings = {
+                selectedItem = 4
+                currentScreen = AppScreen.MainFeed
+            },
+            onOpenStats = {
+                selectedItem = 3
+                currentScreen = AppScreen.MainFeed
+            },
+            onDismiss = { showProfileThemeSheet = false }
+        )
+    }
+
+    // Handle explicit tap from update notification without cancelling mid-coroutine
+    LaunchedEffect(openUpdateCheckRequested) {
+        if (!openUpdateCheckRequested) return@LaunchedEffect
+        com.example.novastreammobile.data.sync.AppUpdateManager.getCachedUpdateIfValid(
+            context = context,
+            ignoreSkipped = true
+        )?.let { availableUpdate = it }
+        val res = com.example.novastreammobile.data.sync.AppUpdateManager.checkForUpdate(
+            context = context,
+            ignoreSkipped = true
+        )
+        res.getOrNull()?.let { availableUpdate = it }
+        com.example.novastreammobile.MainActivity.openUpdateCheckRequested.value = false
+    }
+
+    availableUpdate?.let { update ->
+        com.example.novastreammobile.ui.components.AppUpdateDialog(
+            update = update,
+            onDismiss = { availableUpdate = null },
+            onSkipVersion = {
+                com.example.novastreammobile.data.local.UserPreferences.setSkippedUpdateVersion(context, update.tagName)
+                availableUpdate = null
+            }
+        )
+    }
 
     val pendingDeepLink by com.example.novastreammobile.MainActivity.pendingDeepLink
     LaunchedEffect(pendingDeepLink) {
@@ -106,9 +206,9 @@ fun MainScreen(
             ) {
                 Surface(
                     shape = RoundedCornerShape(16.dp),
-                    color = Color(0xF01A150F),
-                    border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFF59E0B)),
-                    shadowElevation = 8.dp
+                    color = colors.surfaceContainerHigh,
+                    border = androidx.compose.foundation.BorderStroke(1.dp, colors.secondary),
+                    shadowElevation = 6.dp
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
@@ -118,7 +218,7 @@ fun MainScreen(
                         Icon(
                             imageVector = Icons.Filled.WifiOff,
                             contentDescription = "Offline",
-                            tint = Color(0xFFF59E0B),
+                            tint = colors.secondary,
                             modifier = Modifier.size(20.dp)
                         )
                         Column(modifier = Modifier.weight(1f)) {
@@ -126,12 +226,12 @@ fun MainScreen(
                                 text = "You are offline",
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = Color.White
+                                color = colors.onSurface
                             )
                             Text(
                                 text = "Showing downloaded episodes",
                                 fontSize = 11.sp,
-                                color = Color.White.copy(alpha = 0.7f)
+                                color = colors.onSurfaceVariant
                             )
                         }
                         Button(
@@ -139,16 +239,18 @@ fun MainScreen(
                                 selectedItem = 2
                                 currentScreen = AppScreen.MainFeed
                             },
-                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFF59E0B)),
-                            shape = RoundedCornerShape(10.dp),
-                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = colors.secondary,
+                                contentColor = colors.onSecondary
+                            ),
+                            shape = RoundedCornerShape(99.dp),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
                             modifier = Modifier.height(30.dp)
                         ) {
                             Text(
                                 text = "Downloads",
                                 fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = Color.Black
+                                fontWeight = FontWeight.Bold
                             )
                         }
                     }
@@ -169,13 +271,13 @@ fun MainScreen(
                         (slideInHorizontally(animationSpec = tween(300), initialOffsetX = { -it / 3 }) + fadeIn(tween(280)))
                             .togetherWith(slideOutHorizontally(animationSpec = tween(320), targetOffsetX = { it }) + fadeOut(tween(200)))
                     }
-                    // Any -> Player: slide up from bottom
-                    targetState is AppScreen.Player -> {
+                    // Any -> Player / Wrapped: slide up from bottom
+                    targetState is AppScreen.Player || targetState is AppScreen.Wrapped -> {
                         (slideInVertically(animationSpec = tween(320), initialOffsetY = { it / 2 }) + fadeIn(tween(280)))
                             .togetherWith(fadeOut(animationSpec = tween(200)))
                     }
-                    // Player -> Any: slide down to bottom
-                    initialState is AppScreen.Player -> {
+                    // Player / Wrapped -> Any: slide down to bottom
+                    initialState is AppScreen.Player || initialState is AppScreen.Wrapped -> {
                         fadeIn(animationSpec = tween(220))
                             .togetherWith(slideOutVertically(animationSpec = tween(300), targetOffsetY = { it / 2 }) + fadeOut(tween(220)))
                     }
@@ -188,6 +290,15 @@ fun MainScreen(
             label = "ScreenNavigationTransition"
         ) { screen ->
             when (screen) {
+                is AppScreen.Wrapped -> {
+                    WrappedScreen(
+                        onClose = {
+                            selectedItem = 3
+                            currentScreen = AppScreen.MainFeed
+                        }
+                    )
+                }
+
                 is AppScreen.Detail -> {
                     key(screen.animeId) {
                         AnimeDetailScreen(
@@ -243,13 +354,15 @@ fun MainScreen(
                                 currentHindiDetail = null
                                 currentScreen = AppScreen.MainFeed
                             },
-                            onPlayEpisode = { episodes, idx, animeTitle, poster ->
+                            onPlayEpisode = { episodes, idx, animeTitle, poster, hindiAnimeId, offlinePath ->
                                 currentHindiDetail = screen
                                 currentScreen = AppScreen.HindiPlayer(
+                                    animeId = hindiAnimeId,
                                     episodes = episodes,
                                     currentIndex = idx,
                                     animeTitle = animeTitle,
-                                    posterUrl = poster
+                                    posterUrl = poster,
+                                    localFilePath = offlinePath
                                 )
                             }
                         )
@@ -258,11 +371,12 @@ fun MainScreen(
 
                 is AppScreen.HindiPlayer -> {
                     val startEp = screen.episodes.getOrNull(screen.currentIndex)?.number ?: 1
-                    key(screen.animeTitle, startEp) {
+                    key(screen.animeId, startEp, screen.currentIndex) {
                         PlayerScreen(
-                            animeId = "hindi_${screen.animeTitle}",
+                            animeId = screen.animeId,
                             title = screen.animeTitle,
                             episodeNumber = startEp,
+                            localFilePath = screen.localFilePath,
                             posterUrl = screen.posterUrl,
                             hindiEpisodes = screen.episodes,
                             hindiInitialIndex = screen.currentIndex,
@@ -276,65 +390,62 @@ fun MainScreen(
                 is AppScreen.MainFeed -> {
                     Scaffold(
                         containerColor = Color.Transparent,
-                        bottomBar = {
-                            // Floating Cinema Navbar (Clean translucent glass with sharp icons)
-                            Box(
-                                modifier = Modifier
-                                    .navigationBarsPadding()
-                                    .padding(horizontal = 20.dp, vertical = 8.dp)
-                                    .clip(RoundedCornerShape(28.dp))
-                                    .background(Color(0xEE0E0F17))
-                                    .border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(28.dp))
-                            ) {
-                                NavigationBar(
-                                    containerColor = Color.Transparent,
-                                    tonalElevation = 0.dp
-                                ) {
-                                    items.forEachIndexed { index, item ->
-                                        val isSelected = selectedItem == index
-                                        val iconScale by animateFloatAsState(
-                                            targetValue = if (isSelected) 1.15f else 1.0f,
-                                            animationSpec = spring(
-                                                dampingRatio = Spring.DampingRatioMediumBouncy,
-                                                stiffness = Spring.StiffnessMedium
-                                            ),
-                                            label = "navIconScale"
-                                        )
-                                        NavigationBarItem(
-                                            icon = {
-                                                Icon(
-                                                    imageVector = icons[index],
-                                                    contentDescription = item,
-                                                    tint = if (isSelected) Color.White else Color.White.copy(alpha = 0.45f),
-                                                    modifier = Modifier.scale(iconScale)
-                                                )
-                                            },
-                                            label = {
-                                                Text(
-                                                    text = item,
-                                                    fontSize = 10.sp,
-                                                    maxLines = 1,
-                                                    softWrap = false,
-                                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-                                                    color = if (isSelected) Color.White else Color.White.copy(alpha = 0.45f)
-                                                )
-                                            },
-                                            selected = isSelected,
-                                            onClick = {
-                                                if (selectedItem != index) {
-                                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                                    selectedItem = index
-                                                }
-                                            },
-                                            colors = NavigationBarItemDefaults.colors(
-                                                indicatorColor = CinemaAccent.copy(alpha = 0.35f),
-                                                selectedIconColor = Color.White,
-                                                unselectedIconColor = Color.White.copy(alpha = 0.45f)
+                        topBar = {
+                            NovaTopBar(
+                                hasUpdateBadge = hasPendingUpdateBadge,
+                                isSearchActive = selectedItem == 0 && discoverSearchVisible,
+                                signedInUser = signedInUser,
+                                onSearchClick = {
+                                    if (selectedItem != 0) {
+                                        selectedItem = 0
+                                        discoverSearchVisible = true
+                                    } else {
+                                        discoverSearchVisible = !discoverSearchVisible
+                                    }
+                                },
+                                onNotificationsClick = {
+                                    val cached = com.example.novastreammobile.data.sync.AppUpdateManager.getCachedUpdateIfValid(
+                                        context = context,
+                                        ignoreSkipped = true
+                                    )
+                                    if (cached != null) {
+                                        availableUpdate = cached
+                                    } else {
+                                        coroutineScope.launch {
+                                            val res = com.example.novastreammobile.data.sync.AppUpdateManager.checkForUpdate(
+                                                context = context,
+                                                ignoreSkipped = true
                                             )
-                                        )
+                                            val found = res.getOrNull()
+                                            if (found != null) {
+                                                availableUpdate = found
+                                                hasPendingUpdateBadge = true
+                                            } else {
+                                                hasPendingUpdateBadge = false
+                                                android.widget.Toast.makeText(
+                                                    context,
+                                                    "You're up to date on v${com.example.novastreammobile.BuildConfig.VERSION_NAME}",
+                                                    android.widget.Toast.LENGTH_SHORT
+                                                ).show()
+                                            }
+                                        }
+                                    }
+                                },
+                                onProfileClick = { showProfileThemeSheet = true }
+                            )
+                        },
+                        bottomBar = {
+                            NovaBottomNavBar(
+                                items = items,
+                                icons = icons,
+                                selectedIndex = selectedItem,
+                                onSelect = { index ->
+                                    if (selectedItem != index) {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        selectedItem = index
                                     }
                                 }
-                            }
+                            )
                         }
                     ) { innerPadding ->
                         Box(modifier = Modifier.padding(innerPadding)) {
@@ -347,6 +458,8 @@ fun MainScreen(
                             ) { tabIndex ->
                                 when (tabIndex) {
                                     0 -> DiscoverScreen(
+                                        isSearchExpanded = discoverSearchVisible,
+                                        onSearchExpandedChange = { discoverSearchVisible = it },
                                         onAnimeClick = { id, title, image ->
                                             val detail = AppScreen.Detail(
                                                 animeId = id,
@@ -376,13 +489,25 @@ fun MainScreen(
                                     )
                                     2 -> LibraryScreen(
                                         onAnimeClick = { id, title, image ->
-                                            val detail = AppScreen.Detail(
-                                                animeId = id,
-                                                title = title,
-                                                poster = image
-                                            )
-                                            currentDetailAnime = detail
-                                            currentScreen = detail
+                                            if (id.startsWith("hindi_")) {
+                                                val cached = com.example.novastreammobile.data.local.UserPreferences.getHindiItemMeta(context, id)
+                                                if (cached != null) {
+                                                    val hDetail = AppScreen.HindiDetail(cached)
+                                                    currentHindiDetail = hDetail
+                                                    currentScreen = hDetail
+                                                } else {
+                                                    selectedItem = 1
+                                                    currentScreen = AppScreen.MainFeed
+                                                }
+                                            } else {
+                                                val detail = AppScreen.Detail(
+                                                    animeId = id,
+                                                    title = title,
+                                                    poster = image
+                                                )
+                                                currentDetailAnime = detail
+                                                currentScreen = detail
+                                            }
                                         },
                                         onPlayOffline = { id, title, ep, path ->
                                             currentDetailAnime = null
@@ -394,17 +519,54 @@ fun MainScreen(
                                             )
                                         },
                                         onPlayEpisode = { id, title, ep, poster, seekMs ->
-                                            currentDetailAnime = null
-                                            currentScreen = AppScreen.Player(
-                                                animeId = id,
-                                                title = title,
-                                                episodeNumber = ep,
-                                                posterUrl = poster,
-                                                initialSeekMs = seekMs
-                                            )
+                                            if (id.startsWith("hindi_")) {
+                                                val cached = com.example.novastreammobile.data.local.UserPreferences.getHindiItemMeta(context, id)
+                                                if (cached != null) {
+                                                    val hDetail = AppScreen.HindiDetail(cached)
+                                                    currentHindiDetail = hDetail
+                                                    currentScreen = hDetail
+                                                } else {
+                                                    selectedItem = 1
+                                                    currentScreen = AppScreen.MainFeed
+                                                }
+                                            } else {
+                                                currentDetailAnime = null
+                                                currentScreen = AppScreen.Player(
+                                                    animeId = id,
+                                                    title = title,
+                                                    episodeNumber = ep,
+                                                    posterUrl = poster,
+                                                    initialSeekMs = seekMs
+                                                )
+                                            }
                                         }
                                     )
-                                    3 -> StatsScreen()
+                                    3 -> StatsScreen(
+                                        onOpenWrapped = {
+                                            currentScreen = AppScreen.Wrapped
+                                        },
+                                        onAnimeClick = { id, title, image ->
+                                            if (id.startsWith("hindi_")) {
+                                                val cached = com.example.novastreammobile.data.local.UserPreferences.getHindiItemMeta(context, id)
+                                                if (cached != null) {
+                                                    val hDetail = AppScreen.HindiDetail(cached)
+                                                    currentHindiDetail = hDetail
+                                                    currentScreen = hDetail
+                                                } else {
+                                                    selectedItem = 1
+                                                    currentScreen = AppScreen.MainFeed
+                                                }
+                                            } else {
+                                                val detail = AppScreen.Detail(
+                                                    animeId = id,
+                                                    title = title,
+                                                    poster = image
+                                                )
+                                                currentDetailAnime = detail
+                                                currentScreen = detail
+                                            }
+                                        }
+                                    )
                                     4 -> SettingsScreen()
                                 }
                             }

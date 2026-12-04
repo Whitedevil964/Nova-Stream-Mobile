@@ -1,0 +1,471 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Discover — NovaStream Mobile</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'light-primary': '#5300B7',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-container': '#6D28D9',
+        'light-on-primary-container': '#DAC5FF',
+        'light-secondary': '#A73A00',
+        'light-on-secondary': '#FFFFFF',
+        'light-secondary-container': '#FD651E',
+        'light-on-secondary-container': '#571A00',
+        'light-tertiary': '#004A43',
+        'light-on-tertiary': '#FFFFFF',
+        'light-tertiary-container': '#00645B',
+        'light-on-tertiary-container': '#75E2D4',
+        'light-error': '#BA1A1A',
+        'light-on-error': '#FFFFFF',
+        'light-error-container': '#FFDAD6',
+        'light-on-error-container': '#93000A',
+        'light-background': '#FEF7FF',
+        'light-on-background': '#1D1A24',
+        'light-surface': '#FEF7FF',
+        'light-surface-dim': '#DFD7E5',
+        'light-surface-bright': '#FEF7FF',
+        'light-surface-container-lowest': '#FFFFFF',
+        'light-surface-container-low': '#F9F1FF',
+        'light-surface-container': '#F3EBF9',
+        'light-surface-container-high': '#EDE5F3',
+        'light-surface-container-highest': '#E8E0EE',
+        'light-on-surface': '#1D1A24',
+        'light-surface-variant': '#E9DFF4',
+        'light-on-surface-variant': '#4A4455',
+        'light-outline': '#7B7486',
+        'light-outline-variant': '#CCC3D7',
+        'light-inverse-surface': '#332F39',
+        'light-inverse-on-surface': '#F6EEFC',
+        'light-inverse-primary': '#D3BBFF',
+        'dark-primary': '#D3BBFF',
+        'dark-on-primary': '#3F008D',
+        'dark-primary-container': '#6D28D9',
+        'dark-on-primary-container': '#DAC5FF',
+        'dark-secondary': '#FFB599',
+        'dark-on-secondary': '#5A1C00',
+        'dark-secondary-container': '#F66018',
+        'dark-on-secondary-container': '#320C00',
+        'dark-tertiary': '#6BD8CB',
+        'dark-on-tertiary': '#003732',
+        'dark-tertiary-container': '#00645B',
+        'dark-on-tertiary-container': '#75E2D4',
+        'dark-error': '#FFB4AB',
+        'dark-on-error': '#690005',
+        'dark-error-container': '#93000A',
+        'dark-on-error-container': '#FFDAD6',
+        'dark-background': '#15121B',
+        'dark-on-background': '#E8E0EE',
+        'dark-surface': '#15121B',
+        'dark-surface-dim': '#15121B',
+        'dark-surface-bright': '#3C3742',
+        'dark-surface-container-lowest': '#100D16',
+        'dark-surface-container-low': '#1D1A24',
+        'dark-surface-container': '#221E28',
+        'dark-surface-container-high': '#2C2833',
+        'dark-surface-container-highest': '#37333E',
+        'dark-on-surface': '#E8E0EE',
+        'dark-surface-variant': '#4A4455',
+        'dark-on-surface-variant': '#CCC3D7',
+        'dark-outline': '#958DA1',
+        'dark-outline-variant': '#4A4455',
+        'dark-inverse-surface': '#E8E0EE',
+        'dark-inverse-on-surface': '#332F39',
+        'dark-inverse-primary': '#7331DF',
+      },
+      borderRadius: {
+        'sm': '4px',
+        'DEFAULT': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '24px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '12px',
+        'gutter-lg': '16px',
+        'gutter-xl': '24px',
+        'section': '28px',
+        'page-margin': '16px',
+      },
+      fontFamily: {
+        'display': ['"Plus Jakarta Sans"', 'sans-serif'],
+        'headline': ['"Plus Jakarta Sans"', 'sans-serif'],
+        'title': ['"Spline Sans"', 'sans-serif'],
+        'body': ['"Spline Sans"', 'sans-serif'],
+        'label': ['"Spline Sans"', 'sans-serif'],
+        'mono': ['"Red Hat Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['40px', { lineHeight: '44px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'display-lg-mobile': ['28px', { lineHeight: '34px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-lg': ['32px', { lineHeight: '38px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-md': ['22px', { lineHeight: '28px', letterSpacing: '-0.15px', fontWeight: '700' }],
+        'headline-sm': ['18px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '700' }],
+        'title-md': ['16px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '600' }],
+        'title-sm': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-md': ['14px', { lineHeight: '21px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['12px', { lineHeight: '18px', letterSpacing: '0.1px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '18px', letterSpacing: '0.1px', fontWeight: '600' }],
+        'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0.2px', fontWeight: '600' }],
+        'label-sm': ['11px', { lineHeight: '14px', letterSpacing: '0.25px', fontWeight: '600' }],
+        'mono-sm': ['11px', { lineHeight: '14px', letterSpacing: '0px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '100ms',
+        'surface-enter': '220ms',
+        'surface-exit': '150ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@600;700&amp;family=Spline+Sans:wght@400;600&amp;family=Red+Hat+Mono:wght@500&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons {
+      display: inline-block;
+      width: 1em;
+      height: 1em;
+      line-height: 1 !important;
+      box-sizing: content-box;
+      overflow: hidden;
+      white-space: nowrap;
+      direction: ltr;
+      vertical-align: middle;
+    }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+  </style>
+</head>
+<body class="bg-light-surface text-light-on-surface font-body antialiased">
+
+  <div class="min-h-[884px] max-w-[390px] mx-auto bg-light-surface flex flex-col relative" data-stitch-vh="min-h-[884px]===min-h-screen">
+
+    <!-- Netflix-Style Top App Header -->
+    <header class="px-page-margin pt-gutter-lg pb-gutter-sm flex items-center justify-between bg-light-surface">
+      <div class="flex items-center gap-gutter-sm">
+        <div class="w-[32px] h-[32px] rounded bg-light-primary text-light-on-primary flex items-center justify-center">
+          <span class="material-symbols-outlined text-[18px]" style="font-variation-settings: &#39;FILL&#39; 1;">play_circle</span>
+        </div>
+        <span data-design-text-token="headline-sm" class="font-headline text-headline-sm text-light-on-surface">NovaStream</span>
+      </div>
+
+      <div class="flex items-center gap-gutter-sm">
+        <button data-component-id="button-icon-search" data-component-type="button" data-component-variant="icon" type="button" aria-label="Search anime" onclick="toggleTopSearches(true)" class="inline-flex items-center justify-center w-[40px] h-[40px] rounded-full text-light-on-surface hover:bg-light-surface-container transition-colors duration-state-change ease-state-change focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-light-primary">
+          <span class="material-symbols-outlined text-[22px]">search</span>
+        </button>
+
+        <button data-component-id="button-icon-tonal" data-component-type="button" data-component-variant="icon" type="button" aria-label="Notifications (6 unread)" class="relative inline-flex items-center justify-center w-[40px] h-[40px] rounded-full text-light-on-surface hover:bg-light-surface-container transition-colors duration-state-change ease-state-change focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-light-primary">
+          <span class="material-symbols-outlined text-[22px]">notifications</span>
+          <span data-design-text-token="label-sm" class="absolute top-1 right-1 min-w-[16px] h-[16px] px-gutter-xs rounded-full bg-light-secondary text-light-on-secondary font-label text-label-sm flex items-center justify-center tabular-nums">6</span>
+        </button>
+
+        <button type="button" aria-label="Switch profile" class="inline-flex items-center gap-gutter-xs pl-gutter-xs pr-gutter-xs py-gutter-xs rounded-md hover:bg-light-surface-container transition-colors duration-state-change">
+          <span class="w-[28px] h-[28px] rounded-sm bg-light-tertiary text-light-on-tertiary flex items-center justify-center font-headline text-label-md">A</span>
+          <span class="material-symbols-outlined text-[18px] text-light-on-surface-variant">arrow_drop_down</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Main Scrollable Content -->
+    <main class="flex-1 flex flex-col gap-gutter-xl pb-[96px]">
+
+      <!-- Collapsible Netflix-Style Search & Top Searches Panel -->
+      <section id="top-searches-panel" class="hidden px-page-margin pt-gutter-xs flex-col gap-gutter-md" aria-label="Search">
+        <div class="flex items-center gap-gutter-sm">
+          <form data-component-id="searchbar-standard" data-component-type="searchbar" data-component-variant="standard" role="search" onsubmit="event.preventDefault();" class="flex-1 flex items-center h-[44px] px-gutter-md rounded-md bg-light-surface-container-high border border-transparent focus-within:border-light-primary focus-within:bg-light-surface-container-lowest transition-colors duration-state-change ease-state-change">
+            <span class="material-symbols-outlined text-[20px] text-light-on-surface-variant mr-gutter-sm" aria-hidden="true">search</span>
+            <input id="discover-search-input" type="search" aria-label="Search anime, movies, or genres" placeholder="Search anime, movies, genres..." class="w-full bg-transparent border-0 p-0 font-body text-body-md text-light-on-surface placeholder:text-light-on-surface-variant focus:ring-0">
+            <button type="button" aria-label="Voice search" class="inline-flex items-center justify-center w-[32px] h-[32px] rounded-full text-light-on-surface-variant hover:text-light-primary transition-colors duration-state-change">
+              <span class="material-symbols-outlined text-[20px]">mic</span>
+            </button>
+          </form>
+          <button id="search-cancel-btn" type="button" onclick="toggleTopSearches(false)" class="shrink-0 px-gutter-sm py-gutter-xs font-label text-label-md text-light-primary">Cancel</button>
+        </div>
+
+        <div class="flex flex-col gap-gutter-sm rounded-md bg-light-surface-container-low border border-light-outline-variant p-gutter-md">
+          <p data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface-variant">Top Searches</p>
+          <div class="flex flex-col gap-gutter-sm">
+            <a href="#detail-frieren" class="flex items-center justify-between gap-gutter-md rounded bg-light-surface-container-lowest p-gutter-xs hover:bg-light-surface-container transition-colors duration-state-change">
+              <div class="flex items-center gap-gutter-md min-w-0">
+                <img src="https://lh3.googleusercontent.com/aida/ALJJyrCf-aIWI3FLfuiyrzh5SVfMgoOvDPWUTH_C8bAw1gPt1deufZQWN30-7jPVeAXjAdPxBieWQg4bdyC4G7g3MidtzKYwdl2Bu3-Xy4RcerA7OV137g7z2-QrjSKB_S9ScX6lkwOi2Hg-q-9zCSOUTP6HkGsn6IiaJODJRrrZcZuQD1Hc61hSoNrfPfF7_eC8psJaBMOtXAN2MCseRzfQ0_nW0ild5sOIkFA2EFB8h1KzEiyu" alt="Frieren: Beyond Journey&#39;s End" class="w-[88px] h-12 object-cover rounded-sm shrink-0">
+                <span data-design-text-token="title-sm" class="font-title text-title-sm text-light-on-surface truncate">Frieren: Beyond Journey&#39;s End</span>
+              </div>
+              <span class="w-[32px] h-[32px] rounded-full bg-light-primary text-light-on-primary flex items-center justify-center shrink-0">
+                <span class="material-symbols-outlined text-[18px]" style="font-variation-settings: &#39;FILL&#39; 1;">play_arrow</span>
+              </span>
+            </a>
+            <a href="#detail-dandadan" class="flex items-center justify-between gap-gutter-md rounded bg-light-surface-container-lowest p-gutter-xs hover:bg-light-surface-container transition-colors duration-state-change">
+              <div class="flex items-center gap-gutter-md min-w-0">
+                <img src="https://lh3.googleusercontent.com/aida/ALJJyrAnMlh8dnniztUz12kZ75Food3HhrTbMHloTscMgr4DFDVJadJ_-kgq2_OAXeI6V1iJ6RToofmocJX9sBRu-X3Zal8MCghQAIwcopflCKiZzsZpYmiV8Z14EMYhhhHDv5wp4DxImwWYq307w_k1X5t8Pau2l5cxVZMunZP8P5Zq_gjkAe0jj4XB7658DbVsKTMXOLtvoRVExP3OEOS33YEZbrQLy1WYohl6I09mpW1OBmCFjg" alt="Dandadan" class="w-[88px] h-12 object-cover rounded-sm shrink-0">
+                <span data-design-text-token="title-sm" class="font-title text-title-sm text-light-on-surface truncate">Dandadan</span>
+              </div>
+              <span class="w-[32px] h-[32px] rounded-full bg-light-primary text-light-on-primary flex items-center justify-center shrink-0">
+                <span class="material-symbols-outlined text-[18px]" style="font-variation-settings: &#39;FILL&#39; 1;">play_arrow</span>
+              </span>
+            </a>
+          </div>
+        </div>
+      </section>
+
+      <!-- Continue Watching Row -->
+      <section class="flex flex-col gap-gutter-md" aria-labelledby="heading-continue">
+        <div class="px-page-margin flex items-baseline justify-between">
+          <h2 id="heading-continue" data-design-text-token="headline-sm" class="font-headline text-headline-sm text-light-on-surface">Continue Watching</h2>
+          <a href="#history" data-design-text-token="label-md" class="font-label text-label-md text-light-primary">See all</a>
+        </div>
+
+        <div class="flex items-stretch gap-gutter-md overflow-x-auto no-scrollbar px-page-margin">
+          <!-- COMPONENT: card-resume -->
+          <article data-component-id="card-resume" data-component-type="card" data-component-variant="interactive" class="shrink-0 w-[264px] rounded-md bg-light-surface-container-low border border-light-outline-variant overflow-hidden">
+            <div class="relative aspect-video bg-light-surface-container">
+              <img src="https://lh3.googleusercontent.com/aida/ALJJyrCf-aIWI3FLfuiyrzh5SVfMgoOvDPWUTH_C8bAw1gPt1deufZQWN30-7jPVeAXjAdPxBieWQg4bdyC4G7g3MidtzKYwdl2Bu3-Xy4RcerA7OV137g7z2-QrjSKB_S9ScX6lkwOi2Hg-q-9zCSOUTP6HkGsn6IiaJODJRrrZcZuQD1Hc61hSoNrfPfF7_eC8psJaBMOtXAN2MCseRzfQ0_nW0ild5sOIkFA2EFB8h1KzEiyu" alt="Frieren: Beyond Journey&#39;s End Episode 14" class="w-full h-full object-cover">
+              <div class="absolute inset-x-0 bottom-0 h-1 bg-light-surface-container-highest">
+                <div class="h-full w-2/3 bg-light-secondary-container"></div>
+              </div>
+            </div>
+            <div class="p-gutter-md flex items-center justify-between gap-gutter-sm">
+              <div class="min-w-0">
+                <h3 data-design-text-token="title-sm" class="font-title text-title-sm text-light-on-surface truncate">Frieren: Beyond Journey&#39;s End</h3>
+                <p data-design-text-token="body-sm" class="font-mono text-body-sm text-light-on-surface-variant tabular-nums">Ep 14 · 12m left</p>
+              </div>
+              <button type="button" aria-label="Resume Frieren Episode 14" class="shrink-0 inline-flex items-center justify-center w-[40px] h-[40px] rounded-full bg-light-primary text-light-on-primary hover:bg-light-primary-container transition-colors duration-state-change">
+                <span class="material-symbols-outlined text-[20px]" style="font-variation-settings: &#39;FILL&#39; 1;">play_arrow</span>
+              </button>
+            </div>
+          </article>
+
+          <!-- COMPONENT: card-resume -->
+          <article data-component-id="card-resume" data-component-type="card" data-component-variant="interactive" class="shrink-0 w-[264px] rounded-md bg-light-surface-container-low border border-light-outline-variant overflow-hidden">
+            <div class="relative aspect-video bg-light-surface-container">
+              <img src="https://lh3.googleusercontent.com/aida/ALJJyrAnMlh8dnniztUz12kZ75Food3HhrTbMHloTscMgr4DFDVJadJ_-kgq2_OAXeI6V1iJ6RToofmocJX9sBRu-X3Zal8MCghQAIwcopflCKiZzsZpYmiV8Z14EMYhhhHDv5wp4DxImwWYq307w_k1X5t8Pau2l5cxVZMunZP8P5Zq_gjkAe0jj4XB7658DbVsKTMXOLtvoRVExP3OEOS33YEZbrQLy1WYohl6I09mpW1OBmCFjg" alt="Dandadan Episode 9" class="w-full h-full object-cover">
+              <div class="absolute inset-x-0 bottom-0 h-1 bg-light-surface-container-highest">
+                <div class="h-full w-5/6 bg-light-secondary-container"></div>
+              </div>
+            </div>
+            <div class="p-gutter-md flex items-center justify-between gap-gutter-sm">
+              <div class="min-w-0">
+                <h3 data-design-text-token="title-sm" class="font-title text-title-sm text-light-on-surface truncate">Dandadan</h3>
+                <p data-design-text-token="body-sm" class="font-mono text-body-sm text-light-on-surface-variant tabular-nums">Ep 09 · 6m left</p>
+              </div>
+              <button type="button" aria-label="Resume Dandadan Episode 9" class="shrink-0 inline-flex items-center justify-center w-[40px] h-[40px] rounded-full bg-light-primary text-light-on-primary hover:bg-light-primary-container transition-colors duration-state-change">
+                <span class="material-symbols-outlined text-[20px]" style="font-variation-settings: &#39;FILL&#39; 1;">play_arrow</span>
+              </button>
+            </div>
+          </article>
+        </div>
+      </section>
+
+      <!-- Trending Shelf -->
+      <section class="flex flex-col gap-gutter-md" aria-labelledby="heading-trending">
+        <div class="px-page-margin flex items-baseline justify-between">
+          <h2 id="heading-trending" data-design-text-token="headline-sm" class="font-headline text-headline-sm text-light-on-surface">Trending</h2>
+          <a href="#trending" data-design-text-token="label-md" class="font-label text-label-md text-light-primary">View all</a>
+        </div>
+
+        <div class="flex items-start gap-gutter-md overflow-x-auto no-scrollbar px-page-margin">
+          <!-- COMPONENT: card-poster -->
+          <a href="#detail-solo-leveling" data-component-id="card-poster" data-component-type="card" data-component-variant="interactive" class="shrink-0 block w-[132px] group">
+            <div class="aspect-[2/3] w-full rounded bg-light-surface-container border border-light-outline-variant overflow-hidden mb-gutter-sm">
+              <img src="https://lh3.googleusercontent.com/aida/ALJJyrC8pOYt_kYkRpy1F9k118qqELTZFOkAQ-gCys1reo3S9dtfes9iq1daT3SsoJoXhA3278W-H_OAtRHIGs7QFWzJmhSvOSBobYBpU2P2-Imel5sZXQDI0fgx3fKp_hYMXR3sGVyC9wgI1pSA6BsJg66JsZA2B-OrrYsMrOFSuRak2e3C_Ksc9NWHzwQYWu_OND0bq4O5BVpPJe179iNzefV7lZHZoGUdZfX4HcOsvsxUjksp76Nc58sm_VzYKWhY" alt="Solo Leveling poster" class="w-full h-full object-cover">
+            </div>
+            <h3 data-design-text-token="title-sm" class="font-title text-title-sm text-light-on-surface truncate group-hover:text-light-primary">Solo Leveling</h3>
+            <p data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant tabular-nums">8.8 ★ · Sub &amp; Hindi</p>
+          </a>
+
+          <!-- COMPONENT: card-poster -->
+          <a href="#detail-jujutsu" data-component-id="card-poster" data-component-type="card" data-component-variant="interactive" class="shrink-0 block w-[132px] group">
+            <div class="aspect-[2/3] w-full rounded bg-light-surface-container border border-light-outline-variant overflow-hidden mb-gutter-sm">
+              <img src="https://lh3.googleusercontent.com/aida/ALJJyrC0nlxGSuZdPxnPuCGEwmjkRgEGq-bHD-7LMh4cT2IciLcyf0X0WlyOPyAa8EXITq4D-YQAcx6vDbDObXfPh51kGJgEl5J5Zx0OM4QkIILeNg_6OLgmPuI75aE-0GeP4BUd5WUXPRldqn2xvbP1-J8KjE0lfmvgYbRPu-HyqgktWEMbdmRXeGaDKm16VUXFuQrgDhatKLkPP6WI4skZJOszy3YnT92RNIJ_-sNpz5w1nRELknpdgys" alt="Jujutsu Kaisen poster" class="w-full h-full object-cover">
+            </div>
+            <h3 data-design-text-token="title-sm" class="font-title text-title-sm text-light-on-surface truncate group-hover:text-light-primary">Jujutsu Kaisen</h3>
+            <p data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant tabular-nums">8.7 ★ · Sub &amp; Hindi</p>
+          </a>
+
+          <!-- COMPONENT: card-poster -->
+          <a href="#detail-apothecary" data-component-id="card-poster" data-component-type="card" data-component-variant="interactive" class="shrink-0 block w-[132px] group">
+            <div class="aspect-[2/3] w-full rounded bg-light-surface-container border border-light-outline-variant overflow-hidden mb-gutter-sm">
+              <img src="https://lh3.googleusercontent.com/aida/ALJJyrBoGuHoDXmniAwy543DH5FHj-O_If-MWc3uHjvWCN0FWipXyantEFG-wgvQMUaUzTtFalF2bzFvPF4hKCYpD_SRQe6EpdwX-S3HQLKujWoaTrrnsgm5RtYUZTU2g4kmh4eku7aO8LdWHO4FmhvpJZ9rOYe198Fm76pbcox1P0SrBw34z4ZpQkVDKhYJti0pVNVqR8ftyQltLNgBjQsyN7uujVXwzel72hJQNrJnzQEk66SVpBs0okvx4lY-" alt="The Apothecary Diaries poster" class="w-full h-full object-cover">
+            </div>
+            <h3 data-design-text-token="title-sm" class="font-title text-title-sm text-light-on-surface truncate group-hover:text-light-primary">Apothecary Diaries</h3>
+            <p data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant tabular-nums">8.9 ★ · Sub</p>
+          </a>
+        </div>
+      </section>
+
+      <!-- Airing Schedule (Clean, Scannable List) -->
+      <section class="px-page-margin flex flex-col gap-gutter-md" aria-labelledby="heading-airing">
+        <div class="flex items-center justify-between">
+          <h2 id="heading-airing" data-design-text-token="headline-sm" class="font-headline text-headline-sm text-light-on-surface">Airing Today</h2>
+          <span data-design-text-token="label-md" class="font-label text-label-md px-gutter-md py-gutter-xs rounded-full bg-light-secondary text-light-on-secondary">Friday</span>
+        </div>
+
+        <div class="rounded-md bg-light-surface-container-low border border-light-outline-variant divide-y divide-light-outline-variant">
+          <div class="px-gutter-lg py-gutter-md flex items-center justify-between gap-gutter-md">
+            <div class="flex items-center gap-gutter-md min-w-0">
+              <span data-design-text-token="body-sm" class="shrink-0 font-mono text-body-sm text-light-on-primary bg-light-primary px-gutter-sm py-gutter-xs rounded tabular-nums">18:30</span>
+              <div class="min-w-0">
+                <p data-design-text-token="title-sm" class="font-title text-title-sm text-light-on-surface truncate">Frieren: Beyond Journey&#39;s End</p>
+                <p data-design-text-token="body-sm" class="font-body text-body-sm text-light-tertiary tabular-nums">Ep 15 · Sub &amp; Hindi</p>
+              </div>
+            </div>
+            <button type="button" aria-label="Remind me for Frieren Episode 15" class="shrink-0 w-[36px] h-[36px] rounded-full flex items-center justify-center text-light-primary hover:bg-light-surface-variant">
+              <span class="material-symbols-outlined text-[20px]">notifications_active</span>
+            </button>
+          </div>
+
+          <div class="px-gutter-lg py-gutter-md flex items-center justify-between gap-gutter-md">
+            <div class="flex items-center gap-gutter-md min-w-0">
+              <span data-design-text-token="body-sm" class="shrink-0 font-mono text-body-sm text-light-on-surface bg-light-surface-variant px-gutter-sm py-gutter-xs rounded tabular-nums">21:00</span>
+              <div class="min-w-0">
+                <p data-design-text-token="title-sm" class="font-title text-title-sm text-light-on-surface truncate">Sakamoto Days</p>
+                <p data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant tabular-nums">Ep 08 · Sub</p>
+              </div>
+            </div>
+            <button type="button" aria-label="Remind me for Sakamoto Days Episode 8" class="shrink-0 w-[36px] h-[36px] rounded-full flex items-center justify-center text-light-on-surface-variant hover:bg-light-surface-variant">
+              <span class="material-symbols-outlined text-[20px]">notifications_none</span>
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Popular Shelf -->
+      <section class="flex flex-col gap-gutter-md" aria-labelledby="heading-popular">
+        <div class="px-page-margin flex items-baseline justify-between">
+          <h2 id="heading-popular" data-design-text-token="headline-sm" class="font-headline text-headline-sm text-light-on-surface">Popular</h2>
+          <a href="#popular" data-design-text-token="label-md" class="font-label text-label-md text-light-primary">View all</a>
+        </div>
+
+        <div class="flex items-start gap-gutter-md overflow-x-auto no-scrollbar px-page-margin">
+          <!-- COMPONENT: card-poster -->
+          <a href="#detail-sakamoto" data-component-id="card-poster" data-component-type="card" data-component-variant="interactive" class="shrink-0 block w-[132px] group">
+            <div class="aspect-[2/3] w-full rounded bg-light-surface-container border border-light-outline-variant overflow-hidden mb-gutter-sm">
+              <img src="https://lh3.googleusercontent.com/aida/ALJJyrA2TTxk5bmkcvMmQ5GnoI1vKPCGdGVDxWqk3UImzmYyXFGCodro4ziQvslI2YXd5XNXU850c0UDeSlLyiockTlHK0-Frkm7dL13ZF4CVesJXTLdHaFA-cxG7KRAD6qSkZppC8LdVqr9LQd9xljnEDFBq3oc5ocnAK8ZqHj-IHCw0R9YGVSuUt0ZFiN9GzUtBBuStumIuQe6N6JhJX3yzeDDNJhrSpJYyk-UXlkuNOjAbT97tuerF625JQ" alt="Sakamoto Days poster" class="w-full h-full object-cover">
+            </div>
+            <h3 data-design-text-token="title-sm" class="font-title text-title-sm text-light-on-surface truncate group-hover:text-light-primary">Sakamoto Days</h3>
+            <p data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant tabular-nums">8.4 ★ · 11 Eps</p>
+          </a>
+
+          <!-- COMPONENT: card-poster -->
+          <a href="#detail-haikyuu" data-component-id="card-poster" data-component-type="card" data-component-variant="interactive" class="shrink-0 block w-[132px] group">
+            <div class="aspect-[2/3] w-full rounded bg-light-surface-container border border-light-outline-variant overflow-hidden mb-gutter-sm">
+              <img src="https://lh3.googleusercontent.com/aida/ALJJyrDqUpiUxR-LoP4_kZMkCA9_ing-QWlcINhr5bN-TPlzM5c_gW2U2RD35ZSHUzAQqCdoxOv6x72p_6raaseB_eXl-dexwLB-iapP4VUMCz6ak-Ae7NNGondtEYk5vwcEily4m1kgJzZcqAaYs5h9w9gW1ZqBKDeaOc5cLb2dUDTblw8-TNO9WhXzSEhGbb05HmTKxogk_YuR_B2rhkFgzTP6Fxi3JGF7fhrhE5OV87rJzig2CGodpXgN" alt="Haikyu!! poster" class="w-full h-full object-cover">
+            </div>
+            <h3 data-design-text-token="title-sm" class="font-title text-title-sm text-light-on-surface truncate group-hover:text-light-primary">Haikyu!!</h3>
+            <p data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant tabular-nums">8.9 ★ · 85 Eps</p>
+          </a>
+
+          <!-- COMPONENT: card-poster -->
+          <a href="#detail-solo-leveling-2" data-component-id="card-poster" data-component-type="card" data-component-variant="interactive" class="shrink-0 block w-[132px] group">
+            <div class="aspect-[2/3] w-full rounded bg-light-surface-container border border-light-outline-variant overflow-hidden mb-gutter-sm">
+              <img src="https://lh3.googleusercontent.com/aida/ALJJyrC8pOYt_kYkRpy1F9k118qqELTZFOkAQ-gCys1reo3S9dtfes9iq1daT3SsoJoXhA3278W-H_OAtRHIGs7QFWzJmhSvOSBobYBpU2P2-Imel5sZXQDI0fgx3fKp_hYMXR3sGVyC9wgI1pSA6BsJg66JsZA2B-OrrYsMrOFSuRak2e3C_Ksc9NWHzwQYWu_OND0bq4O5BVpPJe179iNzefV7lZHZoGUdZfX4HcOsvsxUjksp76Nc58sm_VzYKWhY" alt="Solo Leveling Season 2 poster" class="w-full h-full object-cover">
+            </div>
+            <h3 data-design-text-token="title-sm" class="font-title text-title-sm text-light-on-surface truncate group-hover:text-light-primary">Solo Leveling S2</h3>
+            <p data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant tabular-nums">9.0 ★ · Sub &amp; Hindi</p>
+          </a>
+        </div>
+      </section>
+
+      <!-- Anime Movies Shelf -->
+      <section class="flex flex-col gap-gutter-md" aria-labelledby="heading-movies">
+        <div class="px-page-margin flex items-baseline justify-between">
+          <h2 id="heading-movies" data-design-text-token="headline-sm" class="font-headline text-headline-sm text-light-on-surface">Anime Movies</h2>
+          <a href="#movies" data-design-text-token="label-md" class="font-label text-label-md text-light-primary">View all</a>
+        </div>
+
+        <div class="flex items-start gap-gutter-md overflow-x-auto no-scrollbar px-page-margin">
+          <!-- COMPONENT: card-poster -->
+          <a href="#detail-suzume" data-component-id="card-poster" data-component-type="card" data-component-variant="interactive" class="shrink-0 block w-[132px] group">
+            <div class="aspect-[2/3] w-full rounded bg-light-surface-container border border-light-outline-variant overflow-hidden mb-gutter-sm">
+              <img src="https://lh3.googleusercontent.com/aida/ALJJyrDFtLK1q1y1NAxd0pPZlTl-hL-ZVHFrlZnExlk-7SnkPruDxLBdVKGeLAXPsNTWbxkS8dKkQEbo7zWfAoV_4yYb9xu4HybOFWUUFGm5ECWHN04cPEDqYO_v4Cg7HciMLwjyTDxPh0YhEm7f9hPTifJdfT_SAm6zIHQutwEDW7_rcR0vVnggvwN5863McwBNn0Yp83eFSPHS1fKH5l3ScL23MW9pyVMbCs84G3rCP5ljAzjqBDeP" alt="Suzume movie poster" class="w-full h-full object-cover">
+            </div>
+            <h3 data-design-text-token="title-sm" class="font-title text-title-sm text-light-on-surface truncate group-hover:text-light-primary">Suzume</h3>
+            <p data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant tabular-nums">2h 02m · Sub &amp; Hindi</p>
+          </a>
+
+          <!-- COMPONENT: card-poster -->
+          <a href="#detail-haikyuu-movie" data-component-id="card-poster" data-component-type="card" data-component-variant="interactive" class="shrink-0 block w-[132px] group">
+            <div class="aspect-[2/3] w-full rounded bg-light-surface-container border border-light-outline-variant overflow-hidden mb-gutter-sm">
+              <img src="https://lh3.googleusercontent.com/aida/ALJJyrDqUpiUxR-LoP4_kZMkCA9_ing-QWlcINhr5bN-TPlzM5c_gW2U2RD35ZSHUzAQqCdoxOv6x72p_6raaseB_eXl-dexwLB-iapP4VUMCz6ak-Ae7NNGondtEYk5vwcEily4m1kgJzZcqAaYs5h9w9gW1ZqBKDeaOc5cLb2dUDTblw8-TNO9WhXzSEhGbb05HmTKxogk_YuR_B2rhkFgzTP6Fxi3JGF7fhrhE5OV87rJzig2CGodpXgN" alt="Haikyu!! The Dumpster Battle poster" class="w-full h-full object-cover">
+            </div>
+            <h3 data-design-text-token="title-sm" class="font-title text-title-sm text-light-on-surface truncate group-hover:text-light-primary">Dumpster Battle</h3>
+            <p data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant tabular-nums">1h 25m · Sub</p>
+          </a>
+        </div>
+      </section>
+
+    </main>
+
+    <!-- 5-Tab Bottom Navigation Bar (App Shell) -->
+    <nav aria-label="Primary navigation" class="fixed bottom-0 inset-x-0 max-w-[390px] mx-auto z-30 bg-light-surface-container-low border-t border-light-outline-variant">
+      <div class="grid grid-cols-5">
+        <a href="#discover" aria-current="page" class="flex flex-col items-center justify-center min-h-[60px] py-gutter-xs text-light-primary">
+          <span class="inline-flex items-center justify-center px-gutter-md py-gutter-xs rounded-full bg-light-surface-variant">
+            <span class="material-symbols-outlined text-[20px]" style="font-variation-settings: &#39;FILL&#39; 1;">explore</span>
+          </span>
+          <span data-design-text-token="label-md" class="font-label text-label-md">Discover</span>
+        </a>
+        <a href="#hindi-dub" class="flex flex-col items-center justify-center min-h-[60px] py-gutter-xs text-light-on-surface-variant hover:text-light-on-surface">
+          <span class="material-symbols-outlined text-[22px]">translate</span>
+          <span data-design-text-token="label-md" class="font-label text-label-md">Hindi Dub</span>
+        </a>
+        <a href="#library" class="flex flex-col items-center justify-center min-h-[60px] py-gutter-xs text-light-on-surface-variant hover:text-light-on-surface">
+          <span class="material-symbols-outlined text-[22px]">bookmarks</span>
+          <span data-design-text-token="label-md" class="font-label text-label-md">Library</span>
+        </a>
+        <a href="#stats" class="flex flex-col items-center justify-center min-h-[60px] py-gutter-xs text-light-on-surface-variant hover:text-light-on-surface">
+          <span class="material-symbols-outlined text-[22px]">bar_chart</span>
+          <span data-design-text-token="label-md" class="font-label text-label-md">Stats</span>
+        </a>
+        <a href="#settings" class="flex flex-col items-center justify-center min-h-[60px] py-gutter-xs text-light-on-surface-variant hover:text-light-on-surface">
+          <span class="material-symbols-outlined text-[22px]">settings</span>
+          <span data-design-text-token="label-md" class="font-label text-label-md">Settings</span>
+        </a>
+      </div>
+    </nav>
+
+  </div>
+
+  <script>
+    function toggleTopSearches(open) {
+      var panel = document.getElementById('top-searches-panel');
+      var cancelBtn = document.getElementById('search-cancel-btn');
+      var input = document.getElementById('discover-search-input');
+      if (!panel) return;
+      if (open) {
+        panel.classList.remove('hidden');
+        panel.classList.add('flex');
+        if (input) input.focus();
+      } else {
+        panel.classList.add('hidden');
+        panel.classList.remove('flex');
+        if (input) {
+          input.value = '';
+          input.blur();
+        }
+      }
+    }
+  </script>
+
+
+</body></html>

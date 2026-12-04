@@ -1,0 +1,553 @@
+# NovaStream — 500 Feature Ideas & Roadmap Checklist
+
+A categorized catalog of **500 feature ideas** tailored for **NovaStream Mobile & PC**, grouped into 10 themes (50 features each).
+
+---
+
+## 1. Cinema Video Player & Playback (`#001` – `#050`)
+
+- [ ] **#001** Smooth A-B loop repeating for memorizing dialogue or replaying fight choreography
+- [ ] **#002** Frame-by-frame forward/backward stepping (`±1 frame`) while paused
+- [x] **#003** Long-press anywhere on screen for temporary `2.0x` turbo playback (release to restore normal speed)
+- [x] **#004** Pinch-to-zoom & crop presets (`Fit`, `Fill`, `Zoom 16:9`, `Original`, `Ultra-Wide`)
+- [ ] **#005** Smart Video Color Profiles (`Dark Cinema`, `Vibrant Anime`, `Warm Night`, `OLED Contrast`)
+- [ ] **#006** Software brightness boost below system minimum (`Night Dimmer` filter for dark rooms)
+- [ ] **#007** Audio boost (`100%` – `200%` loudness normalizer) for quiet anime episodes
+- [ ] **#008** Mono-audio downmix toggle for single-earbud listening
+- [ ] **#009** Sleep Timer pill (`15m`, `30m`, `End of Episode`, `After 3 Episodes`) with gentle fade-out
+- [ ] **#010** Custom Player Double-Tap Skip Zone Width & separate rewind/forward timings (`-5s` / `+15s`)
+- [ ] **#011** Chapter / AniSkip markers rendered visibly as colored ticks directly on the bottom seekbar
+- [ ] **#012** Auto-detect silent/black-frame intro boundaries when community AniSkip data is missing
+- [x] **#013** Quick "Preview/Spoiler-Free Seek" mode hiding episode thumbnails on unwatched episodes
+- [ ] **#014** Screenshot capture button saving clean frame (without UI controls) to `Pictures/NovaStream`
+- [ ] **#015** Animated GIF / short clip exporter (`3s–10s`) directly from the player pause menu
+- [ ] **#016** Background audio-only playback toggle with lock-screen media controls
+- [ ] **#017** Bluetooth headphone disconnect auto-pause + reconnect resume prompt
+- [ ] **#018** Smart Bandwidth / Data Saver cap (`Auto 480p on Cellular`, `1080p on Wi-Fi`)
+- [ ] **#019** Buffer health & live bitrate telemetry overlay toggle (`Stats for Nerds`)
+- [ ] **#020** Instant mirror/CDN hot-swap button inside the player without restarting from `00:00`
+- [ ] **#021** Seamless next-episode pre-buffering during the final 45 seconds of the current episode
+- [ ] **#022** External player handoff option (`Open in VLC / MPV / MX Player`) with resume timestamp sync
+- [ ] **#023** Custom seekbar thumb shapes (`Dot`, `Sakura`, `Flame`, `Minimal Bar`)
+- [ ] **#024** Orientation lock choices (`Sensor Landscape`, `Locked Left`, `Locked Right`, `Portrait`)
+- [ ] **#025** Screen rotation toast confirmation button instead of abrupt forced auto-rotation
+- [ ] **#026** Ambient screen-edge lighting (`Ambilight`) sampling video edge colors in fullscreen
+- [ ] **#027** Auto-dim controls idle opacity slider (`50%`–`100%` control visibility)
+- [ ] **#028** Pocket / Accidental Touch Guard requiring swipe-to-unlock instead of single tap when locked
+- [ ] **#029** Per-anime remembered playback speed (`1.25x` saved for long-running recaps, `1.0x` for films)
+- [ ] **#030** Per-anime remembered skip-intro / outro preference
+- [ ] **#031** Quick "Skip Recap (`+90s`)" pill button alongside Skip Intro
+- [ ] **#032** Picture-in-Picture (`PiP`) action buttons for Rewind `10s`, Play/Pause, and Next Ep
+- [ ] **#033** Mini-player dock floating above the app tabs when backing out of an episode
+- [ ] **#034** Chromecast / DLNA smart TV wireless casting from the player top bar
+- [ ] **#035** Auto-volume night compressor reducing loud explosion spikes vs dialogue
+- [ ] **#036** Audio sync offset adjuster (`-2.0s` to `+2.0s` in `50ms` steps) for delayed dub streams
+- [ ] **#037** Video-to-display 60fps motion interpolation option on supported devices / PC MPV
+- [ ] **#038** Custom Anime4K / sharpen shaders preset selector (shared preset profiles with NovaStream PC)
+- [ ] **#039** Gesture dead-zone margins near screen edges so Android back swipe never triggers seek/volume
+- [ ] **#040** Hold-to-scrub fine-tuning mode (drag finger higher up while scrubbing for 0.25x precision)
+- [ ] **#041** Episode playlist drawer sliding out from the right inside fullscreen player
+- [ ] **#042** Bookmarkable moment timestamps inside an episode (`"Favorite Scene @ 16:42"`)
+- [ ] **#043** Rewatch "Previous Session" toast if accidentally tapping back after jumping forward
+- [ ] **#044** Separate media decoder toggle (`MediaCodec Hardware` vs `Software Fallback`) per stream
+- [ ] **#045** HLS retry backoff with automatic fallback DNS (`DoH` / Cloudflare `1.1.1.1`) on ISP blocks
+- [ ] **#046** Adaptive pre-roll thumbnail sprite strip when scrubbing cached/downloaded MP4 episodes
+- [ ] **#047** End-of-episode interactive rating prompt (`1–10` stars + quick reaction tag)
+- [ ] **#048** Theatre mode dimming everything outside the video frame when scrolling comments/notes
+- [ ] **#049** Keyboard & Bluetooth controller navigation shortcuts (`Space`, `J/K/L`, `F`, `N`, `P`)
+- [ ] **#050** Theater "Skip Credits & Auto-Next in 3s" compact floating toast
+
+---
+
+## 2. Subtitles, Dubbing & Audio Studio (`#051` – `#100`)
+
+- [ ] **#051** Live `.ass` / `.ssa` rich anime typesetting renderer (`libass` / Compose canvas bridge)
+- [ ] **#052** External subtitle file picker (`Load .srt / .vtt / .ass` from phone storage into current stream)
+- [ ] **#053** Online subtitle search & auto-match (OpenSubtitles / Jimaku / Kitsunekko lookup by title + ep)
+- [ ] **#054** Subtitle timing offset shifter (`-10s` to `+10s` in `100ms` ticks)
+- [ ] **#055** Dual-subtitle simultaneous display (e.g. English bottom + Japanese Hiragana/Romaji top)
+- [ ] **#056** Interactive tap-a-Japanese-word popup dictionary inside dual subtitles (for language learners)
+- [ ] **#057** Custom `.ttf` / `.otf` subtitle font importer from storage (`Trebuchet`, `Anime Ace`, `Noto Sans`)
+- [ ] **#058** Subtitle vertical margin slider (`Bottom Margin %`) + top positioning override
+- [ ] **#059** Bold/italic weight, outline thickness slider, and drop-shadow blur controls for subtitles
+- [ ] **#060** Save & switch multiple named Subtitle Profiles (`Night OLED`, `Daylight Bold`, `Study Mode`)
+- [ ] **#061** Auto-select forced/signs-and-songs track automatically when English or Hindi Dub is playing
+- [ ] **#062** Per-series remembered audio track (`Sub`, `English Dub`, `Hindi Dub`) overriding global default
+- [ ] **#063** Multi-audio muxed MKV stream switcher for local/downloaded dual-audio files
+- [ ] **#064** External audio track overlay (`Load .aac / .mp3 / .mka` dub track onto muted/sub video)
+- [ ] **#065** Real-time subtitle background pill corner-radius & opacity customizer
+- [ ] **#066** Sub/Dub availability indicator pills directly on Discover & Search poster cards
+- [ ] **#067** "Dub Alert" watcher notifying you automatically when an English or Hindi dub episode drops
+- [ ] **#068** Automatic AI / local offline subtitle translator toggle for unsubbed raw streams
+- [ ] **#069** Copy current subtitle line to clipboard on long-press (great for anime quotes/study)
+- [ ] **#070** Save favorite subtitle quote card with frame backdrop + show title watermark
+- [ ] **#071** High-contrast Yellow/Amber classic anime subtitle preset
+- [ ] **#072** Per-track language flags & codec labels (`Japanese • AAC 2.0`, `Hindi • E-AC3`, `English • Opus`)
+- [ ] **#073** Auto-hide signs/overlap flicker debouncer for multi-line `.vtt` tracks
+- [ ] **#074** Subtitle line spacing (`1.0x`–`1.6x`) adjustment slider
+- [ ] **#075** "Sub Only" vs "Any Audio" strict filter toggle across Discover & Up Next
+- [ ] **#076** Pre-download all subtitle files for an entire season as offline `.vtt` backup
+- [ ] **#077** Text-to-speech accessibility subtitle reader toggle (optional TalkBack audio descriptions)
+- [ ] **#078** Center-aligned vs bottom-left dialogue alignment option
+- [ ] **#079** Custom karaoke / opening lyric romaji display toggle when available
+- [ ] **#080** Instant "Report Broken/Out-of-Sync Subs" one-tap ticket prefill
+- [ ] **#081** Voice actor (Seiyuu / VA) quick lookup sheet right from the player audio menu
+- [ ] **#082** Dub Studio credit tags inside episode info (`Crunchyroll Dub`, `Studio NX`, `Muse India`)
+- [ ] **#083** Auto-convert `.srt` to styled WebVTT cleanly on import without encoding garble (`UTF-8/Shift-JIS`)
+- [ ] **#084** Subtitle preview bar using an actual animated anime frame sample instead of static text
+- [ ] **#085** Hearing-impaired (`CC / SDH`) bracket stripping filter toggle (`[music playing]`)
+- [ ] **#086** Quick toggle pill on player overlay to flip `Sub ↔ Dub` in 1 tap when both servers exist
+- [ ] **#087** Automatic fallback language chain (`Hindi → English Dub → Japanese Sub`) configurable by user
+- [ ] **#088** Honorific preservation hint tooltip (`-san`, `-sama`, `-senpai`) for learners
+- [ ] **#089** Subtitle line history drawer (`Last 20 lines spoken`) to re-read missed fast dialogue
+- [ ] **#090** Export watched episode subtitles as clean `.txt` transcript for study
+- [ ] **#091** Normalize sudden dub-to-sub episode audio loudness jumps automatically
+- [ ] **#092** Detect mismatched episode subtitle duration and warn before syncing
+- [ ] **#093** Multi-language UI localization (`English`, `Hindi`, `Hinglish`, `Spanish`, `Japanese`)
+- [ ] **#094** Custom subtitle glow/neon border style (`Cinema Glow`) matching accent theme
+- [ ] **#095** Per-series subtitle sync offset memory so every episode of a release stays synced
+- [ ] **#096** Quick `±0.5s` nudge buttons directly in the player top bar while sub syncing
+- [ ] **#097** Support `.ttml` and embedded `CEA-608/708` caption tracks seamlessly
+- [ ] **#098** Track-specific loudness preview meter in Audio Studio sheet
+- [ ] **#099** Clean audio-only OP/ED preview button on Anime Detail screen
+- [ ] **#100** Community subtitle offset presets shared per anime + episode hash
+
+---
+
+## 3. Discovery, Search & Recommendations (`#101` – `#150`)
+
+- [ ] **#101** Multi-filter combination drawer (`Genres + Year Range + Studio + Format + Score >= X`)
+- [ ] **#102** Studio spotlight pages (`MAPPA`, `Ufotable`, `Kyoto Animation`, `Madhouse`, `Wit Studio`)
+- [ ] **#103** Director & Creator browse pages (`Makoto Shinkai`, `Hayao Miyazaki`, `Shinichiro Watanabe`)
+- [ ] **#104** Voice Actor ("Find Anime by Seiyuu") search filter & character voice roles grid
+- [ ] **#105** "Surprise Me / Random Anime" Cinema Roulette button with filter constraints (`Only Plan-to-Watch` or `Score 8+`)
+- [ ] **#106** Mood-based Discovery shelves (`Late Night Chill`, `Mind-Bending Thrillers`, `12-Episode Binge`, `Tearjerkers`)
+- [ ] **#107** Interactive Anime Franchise Timeline Tree (`Prequel → Main → Movie → Sequel → Spin-off`) with watch order
+- [ ] **#108** Search auto-complete dropdown showing live poster thumbnails + score + episode count while typing
+- [ ] **#109** Fuzzy typo-tolerant search (`"jujitsu kaisen"` / `"kimetsu"` / `"naruto shipuden"`) + Romaji/English/Hindi aliases
+- [ ] **#110** Visual Reverse-Scene / Screenshot Anime Finder (pick a frame or meme to identify the anime & episode)
+- [ ] **#111** "Hidden Gems" curated feed (`Score >= 7.8` with lower popularity rank)
+- [ ] **#112** "Short Series Under 13 Episodes" weekend marathon shelf
+- [ ] **#113** "Top Completed Classics" shelf by decade (`1990s`, `2000s`, `2010s`, `2020s`)
+- [ ] **#114** Live "Next Episode Countdown" badge directly on Weekly Airing Schedule cards (`Airs in 2h 14m`)
+- [ ] **#115** Filter Airing Schedule to show **My Watchlist Only** vs All Seasonal Airing
+- [ ] **#116** Local timezone auto-conversion & custom reminder bell on any Schedule anime
+- [ ] **#117** Embedded inline trailer preview (`Autoplay muted` toggle on Hero Carousel or Detail screen)
+- [ ] **#118** Exclude Genres toggle (`Hide Mecha / Sports / Horror` globally from Discover & Search)
+- [ ] **#119** Hide Already-Completed & Dropped anime toggle on Discover & Search results
+- [ ] **#120** Personalized `"Because you loved Attack on Titan"` smart recommendation rows based on Watch History
+- [ ] **#121** Theme & Trope tags (`Time Loop`, `Isekai`, `Revenge`, `Found Family`, `Anti-Hero`, `Cyberpunk`)
+- [ ] **#122** Source Material filter (`Original Anime`, `Manga Adaptation`, `Light Novel`, `Visual Novel`)
+- [ ] **#123** Parental / Content Rating filter (`PG-13 / Safe` vs `All SFW Ratings` filter toggle)
+- [ ] **#124** Curated Community Starter Packs (`Top 10 Beginner Anime`, `Best Animation Showcase`, `Action Essentials`)
+- [ ] **#125** "Anime Similar to Your Top Rated" match percentage badge (`94% Match`)
+- [ ] **#126** Character popularity cards & gallery inside Anime Detail screen
+- [ ] **#127** Opening & Ending Theme song titles list with artist credits on Anime Detail
+- [ ] **#128** Manga / Source continuation helper (`"Anime ended at Chapter 138 of the Manga"`)
+- [ ] **#129** Seasonal chart grid (`Winter / Spring / Summer / Fall`) with instant Left/Right swipe between seasons
+- [ ] **#130** Compare two anime side-by-side (MAL score, episode count, studio, genres, duration)
+- [ ] **#131** Filter Movies shelf by length (`Short Films < 60m` vs `Feature Films 90m+`)
+- [ ] **#132** Search inside synopsis & tags, not just anime title
+- [ ] **#133** Trending Search Keywords pill bar showing what's hot this week
+- [ ] **#134** One-tap `"Not Interested"` long-press action to hide specific titles from Discover recommendations
+- [ ] **#135** Offline Discover cache snapshot allowing browsing cached trending/movies grids on flights
+- [ ] **#136** Episode Filler vs Canon / Mixed-Canon badges fetched from anime filler databases
+- [ ] **#137** "Skip Filler Episodes" toggle inside Series detail page (highlights canon arcs!)
+- [ ] **#138** Arc timeline breakdown (`East Blue: 1–61`, `Alabasta: 92–130`, `Marineford: 457–489`) for long-running shows
+- [ ] **#139** Soundtrack / OST composer lookup (`Hiroyuki Sawano`, `Yuki Hayashi`, `Kensuke Ushio`)
+- [ ] **#140** Discover grid layout switcher (`3-Column Poster Grid`, `2-Column Wide Cards`, `Compact List`)
+- [ ] **#141** Pull-to-refresh animation with randomized anime quote while loading
+- [ ] **#142** Quick-peek long-press modal on any poster card (`Score`, `Status`, `Quick Bookmark`, `Play Ep 1`)
+- [ ] **#143** Seasonal countdown banner (`"Next Season Starts in 14 Days"`) with Top Anticipated Upcoming shows
+- [ ] **#144** "Rewatch Value" badge computed from user completion & rewatch data
+- [ ] **#145** Multi-language title display preference toggle (`English Title` vs `Romaji Title`)
+- [ ] **#146** Fast A–Z index scroller for full seasonal/genre lists
+- [ ] **#147** Save custom search filter presets (`"90s Sci-Fi Movies 8+"`) as pinned Discover shortcuts
+- [ ] **#148** Related OVA / Special / Recap quick pills right under Episodes header
+- [ ] **#149** Cross-link from Discover genre badge directly to filtered search results
+- [ ] **#150** Daily "Anime of the Day" curated hero spotlight card with quick trivia
+
+---
+
+## 4. Hindi Dub Zone & Regional Support (`#151` – `#200`)
+
+- [ ] **#151** Multi-source Hindi aggregator layer auto-failing over cleanly if AnimeSalt or WatchAnimeWorld is slow
+- [ ] **#152** Instant Hindi Search bar with autocomplete history & recent Hindi searches
+- [ ] **#153** Audio Tag Filter inside Hindi Zone (`Official Hindi Dub`, `Fan Dub`, `Multi-Audio`)
+- [ ] **#154** Season badge pills showing exact episode range per season (`S1 • 12 Eps`, `S2 • 24 Eps`)
+- [ ] **#155** "Newly Dubbed in Hindi Today" horizontal fresh-drop carousel at top of Hindi tab
+- [ ] **#156** Dedicated **Hindi Anime Movies** filter tab inside Hindi Dub screen
+- [ ] **#157** Regional Indian Dubs support filter (`Hindi`, `Tamil`, `Telugu`, `Bengali`, `Malayalam`) where stream has multi-audio
+- [ ] **#158** Official Distributor badge (`Crunchyroll Hindi`, `Muse India`, `Ani-One India`, `Sony YAY`, `Cartoon Network`)
+- [ ] **#159** Seamless link between main Anime Detail & Hindi Dub tab (`"Also Available in Hindi Dub →"`)
+- [ ] **#160** Batch-download full Hindi Season (`Download All Unwatched in Season`) button
+- [ ] **#161** Hindi Dub Request shortcut sending structured request straight to `#🇮🇳・hindi-dub-chat` on Discord
+- [ ] **#162** Automatic detection & filtering of broken/dead Hindi mirror links before starting player
+- [ ] **#163** Mark entire Hindi Season watched in one tap
+- [ ] **#164** Hindi episode title localization where available (`Ep 5 — Title` instead of generic `Episode 5`)
+- [ ] **#165** Background New-Hindi-Episode checker worker notifying when next dubbed episode releases
+- [ ] **#166** Dedicated Hindi Continue Watching shelf supporting multi-season resume (`S4 • Ep 12 @ 14:20`)
+- [ ] **#167** Smart Hindi series deduplication merging duplicate entries across AnimeSalt & WatchAnimeWorld
+- [ ] **#168** Hindi audio bitrate & quality indicator (`Hindi 1080p` vs `720p`) before playback
+- [ ] **#169** Option to hide `Sub-Only` filler seasons inside Hindi multi-season detail view
+- [ ] **#170** Unified Jikan synopsis & MAL rating enrichment inside `HindiDetailScreen` when missing from source
+- [ ] **#171** Separate "Kids & Nostalgia Hindi Classics" shelf (`Shin-chan`, `Doraemon`, `Beyblade`, `Pokemon`, `Inazuma Eleven`)
+- [ ] **#172** "Top Shonen in Hindi" curated banner (`Naruto`, `Jujutsu Kaisen`, `Demon Slayer`, `Solo Leveling`, `One Piece`)
+- [ ] **#173** Hindi Dub Watch Streak & Dedicated Hindi Otaku Achievement milestones
+- [ ] **#174** Offline Hindi Meta backup included in JSON backup/restore export
+- [ ] **#175** Mirror health badge (`Fast Server`, `Backup Server`) per Hindi stream source
+- [ ] **#176** Custom Hinglish / Devanagari search transliteration tolerance
+- [ ] **#177** Hindi schedule calendar showing weekly Hindi simul-dub release days (`Crunchyroll Dub Fridays`)
+- [ ] **#178** Direct deep link support (`novastream://hindi/{id}`) for sharing Hindi dub titles
+- [ ] **#179** Remember last selected Season per Hindi anime when reopening detail page
+- [ ] **#180** Sort Hindi catalog by (`Latest Updated`, `A–Z`, `Most Seasons`, `Movies First`)
+- [ ] **#181** Download queue priority toggle favoring Hindi episodes or Sub episodes
+- [ ] **#182** Quick server switch sheet inside Hindi player without dropping back to detail screen
+- [ ] **#183** Detect `hi-IN` vs `en-US` multi-track HLS streams natively inside ExoPlayer TrackSelector
+- [ ] **#184** One-tap "Report Missing Hindi Audio on Ep X" action logged cleanly to Discord
+- [ ] **#185** Toggle Hindi tab visibility in Settings (`Show/Hide Hindi Tab` for Sub-only users)
+- [ ] **#186** Genre pills inside Hindi Dub (`Action`, `Fantasy`, `Comedy`, `Movies`, `Completed`)
+- [ ] **#187** Visual "NEW EP" badge on recently updated Hindi series cards
+- [ ] **#188** Cache Hindi catalog pages locally for instant cold-start loading
+- [ ] **#189** Smart retry with alternate FirePlayer / MegaPlay resolver mirrors
+- [ ] **#190** Play Next Hindi Season automatically when finishing the last episode of Season N
+- [ ] **#191** Separate storage usage breakdown for Hindi Downloads vs Main Downloads
+- [ ] **#192** Filter Hindi Library entries in Watchlist & History (`All | Main | Hindi`)
+- [ ] **#193** Censor-free vs TV-cut info note badge when known for Hindi broadcasts
+- [ ] **#194** "Top Rated Hindi Movies" horizontal carousel
+- [ ] **#195** Shareable Hindi anime poster preview card
+- [ ] **#196** Pre-load Season 2 episode list in background while browsing Season 1
+- [ ] **#197** Quick jump input (`Jump to Ep #`) for 200+ episode Hindi series like Naruto/One Piece
+- [ ] **#198** Offline check badge on Hindi episode rows (`Downloaded` green pill + file size)
+- [ ] **#199** Auto-select highest bitrate HLS audio variant for Hindi dubs
+- [ ] **#200** Local folder import specifically labeled for user-saved Hindi `.mp4`/`.mkv` series
+
+---
+
+## 5. Offline Downloads, Local Media & Storage (`#201` – `#250`)
+
+- [ ] **#201** **Open Local Video** picker in `Library → Downloads` to play any `.mp4`/`.mkv`/`.webm` from storage
+- [ ] **#202** **Local Anime Folder Scanner** turning any phone folder (`Movies/One Piece/`) into playable series cards
+- [ ] **#203** Concurrent multi-episode download queue (`1`, `2`, or `3` simultaneous downloads setting)
+- [ ] **#204** Scheduled overnight downloads (`Download queued episodes only between 1 AM – 6 AM`)
+- [ ] **#205** Battery-threshold download guard (`Pause batch downloads if battery < 15%`)
+- [ ] **#206** Custom download speed limiter (`Unlimited`, `2 MB/s`, `5 MB/s`) so browsing stays smooth
+- [ ] **#207** Download quality selector per download (`Ask every time` vs `Always 720p` to save storage)
+- [x] **#208** "Smart Downloads" auto-downloading the next 2 unwatched episodes when on Wi-Fi
+- [x] **#209** Auto-delete watched downloaded episodes (`Keep last 1`, `Delete 24h after watching`, `Off`)
+- [ ] **#210** Grouped Series Folders inside `Library → Downloads` (expandable accordion per anime instead of flat episode list)
+- [ ] **#211** Multi-select batch delete / pause / resume inside Downloads tab
+- [ ] **#212** Live download speed (`4.2 MB/s`) + ETA remaining (`~1m 12s left`) on active download cards
+- [ ] **#213** Retry All Failed Downloads one-tap button
+- [ ] **#214** Pause All / Resume All master buttons in Downloads header
+- [ ] **#215** Embedded subtitles + chosen audio track muxed into offline `.mp4` (or sidecar `.vtt` bundled cleanly)
+- [ ] **#216** `.nomedia` toggle inside NovaStream download folder so episodes don't clutter Android Photos/Gallery
+- [ ] **#217** Storage Quota Slider (`Cap offline cache at 10 GB / 25 GB / Unlimited`)
+- [ ] **#218** Visual donut/bar breakdown of Storage used by Videos vs Image Cache vs App Database
+- [ ] **#219** One-tap Clear Coil Thumbnail / Image Cache showing exact MB freed
+- [ ] **#220** Export/Move existing downloaded episodes between Internal Storage and SD Card without re-downloading
+- [ ] **#221** File integrity SHA/size verification after download completes (auto-detects truncated MP4s)
+- [ ] **#222** Download whole episode range (`Ep 1 to Ep 12` / `Current Season`) in one tap from Detail screen
+- [ ] **#223** Re-link missing offline file dialog if the user manually moved an MP4 file in File Manager
+- [ ] **#224** Direct "Share Video File" button on completed downloads via Android Sharesheet
+- [ ] **#225** Offline-only Filter mode (`Hide online-only items across entire app while on a flight`)
+- [ ] **#226** Persistent download notification with Pause/Cancel quick actions and ETA
+- [ ] **#227** Wi-Fi Metered Hotspot detection (avoid blowing through mobile hotspot data even over Wi-Fi)
+- [ ] **#228** Custom filename template (`{Anime} - S{Season}E{Ep} [{Quality}].mp4`)
+- [ ] **#229** Batch re-mux `.ts` segments cleanly to `.mp4` so external players (VLC/MX) can open exported files
+- [ ] **#230** Thumbnail preview extraction from local MP4 frames on downloaded cards
+- [x] **#231** Download audio language badge (`SUB`, `DUB`, `HINDI`) saved & visible on every offline download card
+- [ ] **#232** Download queue drag-to-reorder priority (`Move Ep 5 to top of queue`)
+- [ ] **#233** Automatic low-storage warning dialog before starting a batch download when `< 1 GB` free
+- [ ] **#234** Import `.m3u8` / `.mp4` custom URL directly into Download Queue for personal streams
+- [ ] **#235** Quick-play next downloaded episode even when offline (`CanAdvanceNext` checks offline downloaded queue!)
+- [ ] **#236** Download completion chime / subtle toast notification
+- [ ] **#237** Separate Wi-Fi SSID allowlist (`Only auto-download on Home Wi-Fi`)
+- [ ] **#238** Archive / Zip multiple episodes for easy transfer to NovaStream PC
+- [ ] **#239** Resume interrupted HLS downloads seamlessly at segment index instead of starting from segment 0
+- [ ] **#240** Show exact codec & resolution (`1920x1080 • H.264 • 184 MB`) on completed download details
+- [x] **#241** Auto-retry network timeouts up to 3 times with exponential backoff during background downloads
+- [ ] **#242** Keep screen off & CPU wake-lock managed properly during multi-GB overnight batch downloads
+- [ ] **#243** Local `.cbz` / folder opener link if a companion reader is installed
+- [ ] **#244** Quick filter for `"Watched Downloads Ready to Clean"` to reclaim gigabytes fast
+- [ ] **#245** Desktop-to-Phone LAN Transfer (`Send episode from NovaStream PC directly to NovaStream Mobile over local Wi-Fi`)
+- [ ] **#246** Export Download History CSV log
+- [ ] **#247** Show individual segment retry indicator on flaky connections
+- [ ] **#248** Pre-check available Content-Length before starting large downloads
+- [ ] **#249** Auto-pause downloads when incoming phone call or low-power Battery Saver turns on
+- [ ] **#250** Pin favorite offline episodes so "Delete All Watched" skips pinned keepsakes
+
+---
+
+## 6. Library, Watchlist & Organizer (`#251` – `#300`)
+
+- [ ] **#251** Custom user Collections / Folders (`"Favorites"`, `"Watch with Friends"`, `"Rewatch"`, `"Peak Fiction"`)
+- [ ] **#252** Expanded Watchlist Statuses (`Watching`, `Completed`, `On Hold`, `Dropped`, `Plan to Watch`, `Rewatching`)
+- [ ] **#253** Personal `1–10` Score selector + half-star rating directly on every Library anime card
+- [ ] **#254** Private Episode & Series Notes (`"Peak episode! Rewatch fight at 14:10"`) synced in JSON backups
+- [ ] **#255** Quick `+1 Episode` increment stepper right on `Watching` Library cards without opening Detail screen
+- [ ] **#256** View Toggle in Library (`Detailed Cards` vs `Compact Poster Grid`)
+- [ ] **#257** Rewatch Counter tracking (`Completed • Rewatched 2x`) inside Library & Stats
+- [ ] **#258** "On-Air Updates" tab/badge showing watchlist shows that released a new episode this week
+- [ ] **#259** Bulk Multi-Select Edit mode in Watchlist (change status, move to folder, or delete 10 shows at once)
+- [ ] **#260** Custom Tagging system (`#Cozy`, `#PeakOST`, `#BestFight`, `#FinishedWithFriends`)
+- [ ] **#261** Sort Library by (`Recently Updated`, `Alphabetical`, `Highest My Rating`, `Most Episodes Remaining`, `Date Added`)
+- [ ] **#262** Smart "Almost Done" filter chip (`Shows with <= 3 episodes left to complete`)
+- [ ] **#263** Smart "Abandoned / Stale" reminder (`"You paused Vinland Saga 45 days ago at Ep 8"`)
+- [ ] **#264** Swipe-left to mark next episode watched / Swipe-right to open quick status menu
+- [ ] **#265** Drag-to-reorder Ranked Top 10 Favorites showcase inside Library
+- [ ] **#266** Import watchlist XML directly from MyAnimeList / AniList / Kitsu exports offline
+- [ ] **#267** Watch History Timeline grouped cleanly by day (`Today`, `Yesterday`, `This Week`, `November 2026`)
+- [ ] **#268** "Clear History for This Show Only" option when long-pressing a series in Watch History
+- [ ] **#269** Incognito / Private Watch Session toggle (watch episodes without adding to History or affecting recommendations)
+- [ ] **#270** Pin up to 3 active shows to the very top of Watchlist (`"Pinned Ongoing"`)
+- [x] **#271** Show exact remaining watch time on each Watchlist card (`"7 eps left • ~2h 48m"`)
+- [ ] **#272** Automated Encrypted / Password-Protected JSON Backup export
+- [ ] **#273** Periodic Auto-Backup to `Documents/NovaStream/Backups` keeping last 5 snapshots automatically
+- [ ] **#274** Auto-Backup to Google Drive (using personal Drive AppData folder)
+- [ ] **#275** Episode-level Star / Favorite flag inside Detail screen (`"Favorite Episodes"`)
+- [ ] **#276** Filter Library by Genre (`Show only Action shows in my Plan to Watch`)
+- [ ] **#277** Quick "Jump Back In" banner at top of Library showing the single most recently paused episode
+- [ ] **#278** Duplicate watchlist entry merger tool (e.g., linking Hindi entry & Main MAL entry cleanly)
+- [ ] **#279** Custom poster override picker (choose alternate key visual / Season 2 poster for Library card)
+- [ ] **#280** Watch Start Date & Completion Date timestamps tracked per anime
+- [ ] **#281** Export Watchlist as sleek shareable Top-9 / 3x3 anime collage image (`3x3 Otaku Grid`)
+- [ ] **#282** Watchlist CSV / Markdown exporter for sharing recommendations with friends
+- [ ] **#283** Notification badge count on Library tab for newly aired episodes in `Watching`
+- [ ] **#284** Quick Search filter chips (`Watchlist | Downloads | History | Collections`)
+- [ ] **#285** "Start Rewatching" button resetting progress cleanly while archiving previous completion count
+- [ ] **#286** Sync Watchlist completion status automatically when finishing final episode
+- [ ] **#287** Undo Snackbar whenever accidentally removing a show from Watchlist or History (`"Undo"`)
+- [ ] **#288** Track total rewatch hours separately from first-time watch hours
+- [ ] **#289** Hide Spoilers option hiding episode titles/thumbnails for unwatched episodes in Library & Detail
+- [ ] **#290** Priority Queue (`High / Medium / Low`) inside Plan to Watch
+- [ ] **#291** Mood Picker inside Plan to Watch (`"What should I start tonight from my Plan to Watch?"`)
+- [ ] **#292** Calendar heatmap per anime showing which days you binged that series
+- [ ] **#293** Custom list sharing link / QR code (`Scan to import my Must-Watch Top 10`)
+- [ ] **#294** Automatic cleanup prompt for `Dropped` shows with zero watched progress
+- [ ] **#295** Inline episode progress stepper dialog (`Set Watched Episode: 0..Total`)
+- [ ] **#296** Visual progress bar color-coded by status (`Cyan` Watching, `Green` Completed, `Amber` On Hold, `Red` Dropped)
+- [ ] **#297** Quick-compare Library overlaps when two friends share exported JSONs
+- [ ] **#298** Filter Downloads by Anime Series dropdown chip
+- [ ] **#299** Smart "Unfinished Episodes > 50%" filter in Watch History
+- [ ] **#300** Custom Library tab order & default landing tab preference in Settings
+
+---
+
+## 7. Stats, Gamification, Ranks & Achievements (`#301` – `#350`)
+
+- [ ] **#301** Interactive **Anime Wrapped** annual/monthly fullscreen animated slideshow story mode
+- [ ] **#302** Daily Watch Streak Freeze / Shield token earned every 14 consecutive days watched
+- [ ] **#303** Custom Profile Avatar frame & Rank Aura unlocked at higher Otaku ranks
+- [ ] **#304** Interactive **GitHub-style 365-Day Watch Heatmap** (tap any day square to see exact episodes watched!)
+- [ ] **#305** Genre Mastery Radar / Hexagon Spider Chart (`Action`, `Fantasy`, `Sci-Fi`, `Drama`, `Comedy`, `Romance`)
+- [ ] **#306** Personal Watch Personality Archetype badge (`"Midnight Lore Hunter"`, `"Weekend Shonen Binger"`, `"Sakuga Connoisseur"`)
+- [ ] **#307** Hidden / Secret Easter-Egg Achievements (`Watch at 3:00 AM`, `Finish a 12-ep show in 1 day`, `100% Hindi Dub`)
+- [ ] **#308** Tiered Achievement Badges (`Bronze → Silver → Gold → Mythic` progression instead of single unlock)
+- [ ] **#309** Direct **Share Stats Card to Discord** shortcut formatting a card sized cleanly for `#📊・flex-your-stats`
+- [ ] **#310** Multiple Shareable Stats Card themes (`Dark Neon`, `Cyberpunk Red`, `Sakura Pastel`, `OLED Gold`)
+- [ ] **#311** Custom Weekly Watch Goal slider (`"Goal: 7 episodes / week"`) with ring progress tracker
+- [ ] **#312** Monthly Milestones Breakdown (`Compare November vs December watch time & completions`)
+- [ ] **#313** Studio Affinity Breakdown (`"Top Studio Watched: Ufotable — 34 hours"`)
+- [ ] **#314** Binge Velocity Stat (`Best single-day episode record` + date achieved)
+- [ ] **#315** Average Daily Watch Time & Projected Date to clear your Plan-to-Watch backlog
+- [ ] **#316** Time-of-Day Watch Clock Polar Chart (`Morning`, `Afternoon`, `Evening`, `Late Night`)
+- [ ] **#317** Achievement Toast Popup celebration banner with confetti animation right when unlocked
+- [ ] **#318** Pin up to 3 showcase badges directly onto your Shareable Stats Card
+- [ ] **#319** Decade Preference Breakdown (`90s Retro vs Modern 2020s`)
+- [ ] **#320** Longest Completed Series Trophy card (`"Completed 500+ episode titan!"`)
+- [ ] **#321** Language Balance Meter (`Sub % vs English Dub % vs Hindi Dub %`)
+- [ ] **#322** Release Format Donut (`TV Series % vs Anime Movies % vs OVA %`)
+- [ ] **#323** Seasonal Challenge Quests (`"Spring Challenger: Complete 3 airing shows this season"`)
+- [ ] **#324** Streak Recovery Grace Window option (e.g., reset day cutoff at `4:00 AM` instead of midnight for night owls!)
+- [ ] **#325** Achievement Rarity Indicator (`Common`, `Rare`, `Epic`, `Legendary`)
+- [ ] **#326** Live XP breakdown animation showing how each watched episode / completion added XP
+- [ ] **#327** Interactive Rank Ladder Modal showing every rank threshold from Level 1 to Mythic Capstone
+- [ ] **#328** Tap any unlocked Achievement to view exact date/time & anime that unlocked it
+- [ ] **#329** Mean User Score & Rating Distribution Histogram (`How generously do you rate 1–10?`)
+- [ ] **#330** Top Most Rewatched Titles leaderboard in Stats
+- [ ] **#331** Total Opening/Intro Minutes Skipped counter (`"Saved 4h 20m using AniSkip!"`)
+- [ ] **#332** Total Offline Episodes Watched without internet badge
+- [ ] **#333** Profile Banner Background customization using your `#1 Favorite Anime` artwork
+- [ ] **#334** Custom Display Nickname & Otaku Bio shown on exported Stats Cards
+- [ ] **#335** Watch Habit Trends sparkline (`Last 30 days episodes/day chart`)
+- [ ] **#336** Filter Stats time window (`Last 7 Days`, `This Month`, `This Year`, `All Time`)
+- [ ] **#337** Privacy toggle on Share Card (`Hide username or specific titles before sharing`)
+- [ ] **#338** Milestone Countdown Widget (`"3 episodes away from Century Club!"`)
+- [ ] **#339** Anime Movie Buff achievement tier (`10`, `25`, `50`, `100` Anime Movies completed)
+- [ ] **#340** Genre Completionist Tracker (`"Watch at least 5 shows in every major genre"`)
+- [ ] **#341** Export full Stats summary as high-res `1080x1920` Instagram/Discord Story card
+- [ ] **#342** Compare this week vs last week XP delta (`+240 XP ↑`)
+- [ ] **#343** "First Anime Watched in NovaStream" nostalgia card on Stats page
+- [ ] **#344** Average episode completion rate % (`"Finish 92% of episodes started"`)
+- [ ] **#345** Speed-Watcher vs Normal-Watcher XP multiplier balance guard (no cheating XP via scrubbing!)
+- [ ] **#346** Daily Streak Reminder push notification (`"Watch 1 episode tonight to keep your 18-day streak!"`)
+- [ ] **#347** Opt-in Anonymous Community Percentile (`"Top 10% active watchers this week"` via Firebase)
+- [ ] **#348** Custom Title Flair selector unlocked by Rank (`"Shadow Shinobi"`, `"Cinema Sovereign"`)
+- [ ] **#349** Sound/haptic celebration toggle for Rank-Up & Achievement unlocks
+- [ ] **#350** Quick "Jump Back to Next Unwatched" button inside unfinished Achievement hints
+
+---
+
+## 8. Trackers, Sync, Notifications & Deep Links (`#351` – `#400`)
+
+- [ ] **#351** **MyAnimeList (MAL) OAuth2** two-way watchlist & episode progress sync (alongside AniList!)
+- [ ] **#352** **Kitsu** & **SIMKL** tracker integration options
+- [ ] **#353** Conflict Resolver UI when local episode count differs from AniList/MAL (`Keep Local`, `Pull Cloud`, `Take Higher`)
+- [ ] **#354** Push-style Airing Notification actions (`Mark Watched` / `Watch Now` / `Download Ep` buttons right in notification)
+- [ ] **#355** Per-anime custom notification opt-in (`Notify me only for these 5 shows`, not entire Watching list)
+- [ ] **#356** Configurable background sync interval (`3h`, `6h`, `12h`, `24h`, `Manual only`)
+- [ ] **#357** Quiet Hours Do-Not-Disturb window (`No episode alerts between 11 PM – 8 AM`)
+- [ ] **#358** Instant AniList / MAL status sync at `85%` episode completion with visible toast (`"Synced Ep 12 to AniList"`)
+- [ ] **#359** Queue failed tracker updates offline and auto-flush once internet returns (`WorkManager` retry queue)
+- [ ] **#360** Rich Notification Poster Art (`BigPictureStyle` showing actual episode/anime cover art)
+- [ ] **#361** Deep link support for Jikan / AniList / MAL URLs (`Open myanimelist.net/anime/...` directly in NovaStream!)
+- [ ] **#362** Quick Tile in Android Quick Settings pulldown (`"Resume Last Anime"`)
+- [ ] **#363** Android App Shortcuts on long-pressing app icon (`Continue Watching`, `Search`, `Hindi Dub`, `Downloads`)
+- [ ] **#364** Home Screen App Widgets (`Continue Watching Card`, `Today's Airing Schedule`, `Daily Streak Widget`)
+- [ ] **#365** Optional **Sync via Local Wi-Fi / QR** between NovaStream PC (`NovaStream.db`) and NovaStream Mobile!
+- [ ] **#366** Sync score (`1–10`) + Start/Finish Dates + Rewatch Count two-way with AniList/MAL
+- [ ] **#367** Manual "Sync All Library with AniList Now" button with live progress bar
+- [ ] **#368** Auto-updater **Release Channel Picker** (`Stable Releases` vs `Beta Pre-Releases` for `@Beta Tester` role)
+- [ ] **#369** In-app Release Notes preview inside Update Dialog with direct APK checksum verification (`SHA-256`)
+- [ ] **#370** Update Download Notification with progress % and Install prompt
+- [ ] **#371** Tracker connection health status indicator & token expiration warning
+- [ ] **#372** Import public MyAnimeList / AniList friend's list in read-only Browse mode (`"Explore Friend's Top 10"`)
+- [ ] **#373** Custom Webhook / Discord Rich Presence bridge (share `"Now Watching Ep 12"` status via local companion or webhook)
+- [ ] **#374** Episode Airing Delay alert badge if a seasonal broadcast is postponed/hiatus
+- [ ] **#375** Group multiple new episode alerts into a single tidy notification summary instead of spamming 6 notifications
+- [ ] **#376** Track OVA/Special/Movie completion links cleanly onto AniList sub-entries
+- [ ] **#377** Instant in-app Notification History Drawer (`Inbox` showing past episode alerts & app update logs)
+- [ ] **#378** Auto-link MAL ID <-> AniList ID cleanly with fallback matching by title/year
+- [ ] **#379** Export Tracker Sync debug log for troubleshooting failed pushes
+- [ ] **#380** Option to push score changes immediately without waiting for next episode playback
+- [ ] **#381** Private-note sync toggle for AniList custom notes
+- [ ] **#382** "What's Airing Today" morning digest notification at user-chosen hour (`9:00 AM`)
+- [ ] **#383** Smart battery-aware background worker constraints (`RequiresBatteryNotLow` toggle)
+- [ ] **#384** Universal Link Share Sheet preview card (`novastream://anime/21` / web fallback redirect)
+- [ ] **#385** Sync Watchlist only (`No History push`) vs Full Sync (`Watchlist + Episodes + Score`) toggle
+- [ ] **#386** Detect duplicate tracker mappings and let user pick exact AniList entry manually
+- [ ] **#387** Sync progress seamlessly when switching from Sub/Dub to Hindi Dub for the same series
+- [ ] **#388** Android Adaptive Notification Channel controls (`New Episodes`, `App Updates`, `Downloads`, `Streak Alerts`)
+- [ ] **#389** "Sync on App Launch" light refresh toggle
+- [ ] **#390** Offline queue counter pill in Settings showing pending tracker updates
+- [ ] **#391** Track custom episode offsets for split-cour seasons (`Season 2 Ep 1` mapped to `Ep 13` on tracker)
+- [ ] **#392** Auto-detect new app updates quietly in background without blocking splash screen
+- [ ] **#393** One-tap "Ignore This Release" & "Remind Me Tomorrow" on update dialog
+- [ ] **#394** Verify APK package signature matches before triggering Android PackageInstaller
+- [ ] **#395** Changelog comparison view (`"What changed between your v1.5.8 and v1.6.0"`)
+- [ ] **#396** Android 13+ Per-App Language preference support
+- [ ] **#397** Android 14+ Predictive Back predictive gesture preview support
+- [ ] **#398** Clean WorkManager diagnostic screen in Settings (`Last episode check: 2h ago`)
+- [ ] **#399** Export Watchlist as standard `.xml.gz` MAL format
+- [ ] **#400** Sync Stats & Achievements backup metadata across devices cleanly
+
+---
+
+## 9. UI/UX, Personalization & Accessibility (`#401` – `#450`)
+
+- [ ] **#401** Custom Theme Accent Color Picker (`Neon Indigo`, `Cyber Cyan`, `Crimson Red`, `Emerald`, `Sakura Pink`, `Amber Gold`)
+- [ ] **#402** True **Material You / Dynamic Color** wallpaper theme option alongside Dark Cinema themes
+- [ ] **#403** Pure Black (`#000000`) OLED theme switcher applying consistently across dialogs, sheets, and player
+- [ ] **#404** Adaptive Hero Palette Tint (`AmbientBackground` subtly tinted by the currently viewed anime poster!)
+- [ ] **#405** Bottom Navigation Customizer (`Choose visible tabs`, `Default start tab`, `Hide labels icon-only dock`)
+- [ ] **#406** Poster Card Corner Radius & Density presets (`Sharp`, `Rounded`, `Compact 4-column` vs `Large 2-column`)
+- [ ] **#407** Smooth Shared-Element Poster Transitions from Discover Grid into Anime Detail Hero
+- [ ] **#408** Parallax scroll collapse on Detail screen poster hero
+- [ ] **#409** Tablet / Foldable Two-Pane Adaptive Layout (Master list on left, Detail/Episodes on right)
+- [ ] **#410** Landscape UI optimization for Discover, Library, and Settings on tablets & Android TV / Chromebooks
+- [ ] **#411** Android TV / D-Pad Focus Highlight Navigation mode (`Focus rings` + remote control navigation)
+- [ ] **#412** Reduce Motion / Accessibility Animation Toggle disabling heavy parallax & bounce springs
+- [ ] **#413** High-Contrast Text & Border accessibility toggle for low-vision readability
+- [ ] **#414** Dynamic Font Scaling compliance & compact typography preset (`Compact`, `Default`, `Large`)
+- [ ] **#415** Haptic Feedback Intensity Selector (`Off`, `Light`, `Crisp`)
+- [ ] **#416** Quick Scroll-to-Top Floating Pill button when scrolled deep inside long lists (like 1,000+ ep lists!)
+- [ ] **#417** Reverse Episode List Order toggle (`Newest Ep First` vs `Ep 1 First`) with saved per-anime preference
+- [ ] **#418** Episode Card Layout switcher (`Detailed with Thumbnails & Air Date` vs `Compact Number Grid`)
+- [ ] **#419** Custom Splash / Launch Welcome animation toggle (Minimal instant launch vs Cinema intro)
+- [ ] **#420** Interactive First-Time Onboarding Walkthrough explaining gestures, downloads, Hindi tab, and Stats
+- [ ] **#421** Floating Quick-Search FAB on scroll or long-press Discover tab icon to immediately focus search!
+- [x] **#422** Skeleton Shimmer Loaders tuned identically to every screen's exact card grid
+- [ ] **#423** Empty-State custom illustrations + 1-tap action suggestions on every empty list
+- [ ] **#424** Confirmation toggle preferences (`Confirm before removing from Library`, `Confirm before Mark All Watched`)
+- [ ] **#425** Hide Mature / Spoilers blurred poster mode (`Blur Unwatched Thumbnails` / `Spoiler Shield`)
+- [ ] **#426** Visual Glassmorphism Blur intensity slider (Android 12+ `RenderEffect` blur vs flat dark glass)
+- [ ] **#427** Interactive In-App Bug Report Builder opening pre-filled form straight toward Discord `/bug` or GitHub
+- [ ] **#428** App Icon Switcher (`Classic Cinema`, `OLED Minimal`, `Retro Pixel`, `Crimson Dark`) via activity aliases
+- [ ] **#429** Pull-down Quick Episode Jump modal (`Type Episode #` + instant scroll/play!)
+- [ ] **#430** Double-tap active bottom dock tab to scroll back to top (and double-tap Discover tab to search)
+- [ ] **#431** Clean Monochrome / E-Ink inspired reading-friendly theme mode for night browsing
+- [ ] **#432** Edge-to-Edge Navigation Bar scrim smoothness on translucent scrollable lists
+- [ ] **#433** Custom Loading Quotes & Japanese Cinema Fun Facts during slow resolves
+- [ ] **#434** Pin quick toggle chips on Home header (`Offline Only`, `Sub/Dub`, `Movies`)
+- [ ] **#435** Smooth cross-fade poster image transitions in Coil (`crossfade(250)`) across all screens
+- [ ] **#436** Unified Error Banner with smart diagnostics (`"DNS Blocked?"` / `"Retry"` / `"Switch Mirror"`)
+- [ ] **#437** Tooltip coach-marks on new `v1.x` features (dismissed permanently after 1 view)
+- [ ] **#438** Biometric / App PIN Lock (`Fingerprint Unlock`) for private watchlist & history protection
+- [ ] **#439** Discreet App Name & Launcher Icon option (`Calculator / Notes` privacy preset)
+- [ ] **#440** Custom Date Format selector (`DD/MM/YYYY`, `MM/DD/YYYY`, `Relative: 2h ago`)
+- [ ] **#441** Sound effects toggle for UI interactions & achievement unlocks
+- [ ] **#442** Animated waveform equalizer bars on currently playing episode row
+- [ ] **#443** Auto-scroll Detail episode list directly to next unwatched episode on screen open
+- [ ] **#444** Highlight active episode cleanly with glowing `CinemaAccent` border when returning from player
+- [ ] **#445** Smooth animated counter numbers on Stats & Library totals
+- [ ] **#446** Support left-handed / mirrored player & sheet controls toggle
+- [ ] **#447** Consistent 1-tap Pull-to-Refresh across Discover, Hindi Dub, and Schedule
+- [ ] **#448** Interactive Bottom Sheet for Settings sub-pages to declutter main Settings scroll
+- [ ] **#449** Quick Preview Video Scrubber directly on Hero Spotlight card on Discover
+- [ ] **#450** In-app Diagnostics & Theme Preview playground inside Settings
+
+---
+
+## 10. Cross-Platform PC/Mobile Sync, Discord & Performance (`#451` – `#500`)
+
+- [ ] **#451** **NovaStream PC ↔ Mobile Local Wi-Fi Sync:** Pair with your desktop app via QR code to sync Watchlist & Progress!
+- [ ] **#452** **"Continue on Phone / Handoff to PC"** instant QR / local network episode handoff at exact timestamp
+- [ ] **#453** Stream local files stored on **NovaStream PC** directly to **NovaStream Mobile** over home Wi-Fi (`LAN Stream`)
+- [ ] **#454** **Watch Together / Party Room:** Synchronized Play/Pause/Seek room code for watching anime simultaneously with friends on Discord
+- [ ] **#455** Discord Watch Party Bot integration (`/watchparty` posting room join link & live episode synced status)
+- [x] **#456** Direct **"Report Bug to Discord"** sheet inside App Settings pre-filling App Version, Android OS, Device Model & recent error log
+- [ ] **#457** Local In-App Crash & Stream Diagnostic Log Viewer (`View / Copy Last 100 Log Lines` without needing ADB!)
+- [ ] **#458** Custom DNS-over-HTTPS (`DoH`) selector (`System`, `Cloudflare 1.1.1.1`, `Quad9`, `AdGuard`) to bypass ISP domain blocks cleanly
+- [ ] **#459** Built-in Ad/Tracker Network Request Guard inside Web Fallback WebView blocking popups and redirects aggressively
+- [ ] **#460** Configurable OkHttp Cache size & aggressive disk cache pruning for smooth 60fps scrolling on budget phones
+- [ ] **#461** Cold-start lazy initialization moving non-critical Firebase/WorkManager work off main thread (`App Startup`)
+- [ ] **#462** Baseline Profiles (`androidx.profileinstaller`) optimization for faster Compose frame times on mid-range devices
+- [x] **#463** Low-RAM Device Optimization mode disabling background blur & limiting Coil memory cache %
+- [ ] **#464** Smart Network Retry Diagnostics (`Auto-diagnose if Jikan down vs AniList down vs Stream Host blocked`)
+- [ ] **#465** Mirror Health Speedtester in Settings pinging primary servers and showing live `ms` latency badges
+- [ ] **#466** Export & Share entire **NovaStream Configuration Profile** (`Preferences + Sub Style`) between devices
+- [ ] **#467** Discord OAuth Optional Sign-In to display your Discord avatar & earn verified server roles automatically
+- [ ] **#468** Live "Community Trending Now" shelf powered anonymously by Firebase active viewer telemetry (`Top 5 watched right now`)
+- [ ] **#469** Live Concurrent Viewers pill on trending shows (`"42 users watching right now"`)
+- [ ] **#470** Automated Stream Health Reporter (anonymously flags dead mirrors so healthy servers rank first!)
+- [ ] **#471** Custom User-Agent & Proxy / SOCKS5 config in Advanced Network Settings
+- [ ] **#472** Support Android Auto audio-only mode for listening to anime OSTs / Dub episodes safely while driving
+- [ ] **#473** Split APK / ABI-specific build option (`arm64-v8a` only) reducing APK size significantly for faster updates
+- [ ] **#474** Scheduled Memory & Database `VACUUM` optimizer in Settings (`Optimize App Database`)
+- [ ] **#475** Clear orphaned temp/partial files detector finding leftover download fragments not tracked in Room DB
+- [ ] **#476** Unit & UI Compose Test suite expanding coverage for Player controls, Movies filter, and Backup/Restore
+- [ ] **#477** Battery Drain Profiler tip warning if custom settings (high brightness + 60fps shaders) consume excess power
+- [ ] **#478** Clean Migration verifier checking Room schema upgrades safely with zero data loss across updates
+- [ ] **#479** Quick Reboot / Soft-Restart Network Client button in Settings when switching VPNs
+- [ ] **#480** Toggleable Telemetry Privacy (`Share Anonymous Online Count` opt-out switch in Settings)
+- [ ] **#481** Offline APK Installer Verification Badge confirming downloaded update matches official GitHub release tag
+- [x] **#482** Direct Discord Support Launcher button (`Join Discord / Open #support-help` link in Settings About)
+- [ ] **#483** Multi-profile Local Switcher (`Profile 1`, `Profile 2`, `Guest`) sharing cached downloads with separate Watchlists & Stats
+- [ ] **#484** Parental Controls PIN restricting profile creation or Settings changes on shared family devices
+- [ ] **#485** Chromebook / Android Desktop Windowing support (`Resizable freeform window` + mouse hover states)
+- [ ] **#486** Mouse Scroll Wheel volume/seek & right-click context menus for Android Tablets/DeX/Windows Subsystem
+- [ ] **#487** Samsung DeX & External Monitor Presenter mode (video fullscreen on HDMI TV while Episode List/Controls stay on phone!)
+- [ ] **#488** Hardware AV1 / HEVC decoder capability checker card in Advanced Settings
+- [ ] **#489** Custom Stream Buffer Size presets (`Low Latency 10s`, `Balanced 30s`, `Train/Weak Signal 90s Pre-buffer`)
+- [ ] **#490** Automated Mirror Blacklist Timeout (skip broken mirrors for 10 mins after consecutive failures)
+- [ ] **#491** Real-time Episode Discussion Comments Drawer (optional read-only feed from Reddit / AniList episode threads, spoiler-gated!)
+- [ ] **#492** Synced Discord Bot `/stats` card sharing command using exported NovaStream stats snapshot
+- [ ] **#493** Export `Watched Timeline` to `.ics` Calendar format so you can see your anime log in Google Calendar
+- [ ] **#494** Automated Dark-Cinema Theme Sync across Mobile & PC when paired over LAN
+- [ ] **#495** In-app Quick Command Palette / Power Search (`Search anime, jump to settings, toggle OLED, or run checks from 1 bar`)
+- [ ] **#496** Scheduled Backup Reminder banner if user hasn't exported a backup in 30+ days
+- [ ] **#497** Clean APK Downgrade / Rollback link viewer in Settings (`Previous Releases Archive`)
+- [x] **#498** Smart Pre-fetch Episode Resolver warming up Ep N+1 stream URL while Ep N nears completion
+- [ ] **#499** Accessibility Screen-Reader Audit ensuring every icon button, poster, and slider has descriptive labels
+- [ ] **#500** Unified **NovaStream Companion Hub** screen tying together **PC Sync**, **Watch Party**, **Discord**, and **Diagnostics**

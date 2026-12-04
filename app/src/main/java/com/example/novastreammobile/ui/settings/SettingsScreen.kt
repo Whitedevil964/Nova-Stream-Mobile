@@ -5,46 +5,85 @@ package com.example.novastreammobile.ui.settings
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.Intent
+import android.net.Uri
 import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.filled.Logout
+import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.CloudDone
+import androidx.compose.material.icons.filled.CloudDownload
+import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Folder
+import androidx.compose.material.icons.filled.Forum
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Movie
+import androidx.compose.material.icons.filled.QrCode
+import androidx.compose.material.icons.filled.Restore
 import androidx.compose.material.icons.filled.SdStorage
+import androidx.compose.material.icons.filled.Subtitles
+import androidx.compose.material.icons.filled.Sync
+import androidx.compose.material.icons.filled.SystemUpdate
+import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.filled.Upload
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
+import com.example.novastreammobile.BuildConfig
 import com.example.novastreammobile.R
+import com.example.novastreammobile.data.backup.BackupManager
+import com.example.novastreammobile.data.backup.DriveBackupManager
+import com.example.novastreammobile.data.download.EpisodeDownloadManager
 import com.example.novastreammobile.data.local.AppDatabase
 import com.example.novastreammobile.data.local.UserPreferences
+import com.example.novastreammobile.data.sync.AppDiagnosticsLog
+import com.example.novastreammobile.data.sync.AuthManager
+import com.example.novastreammobile.data.sync.DriveConsentRequiredException
+import com.example.novastreammobile.data.sync.StatsLeaderboardManager
 import com.example.novastreammobile.theme.CinemaAccent
 import com.example.novastreammobile.theme.CinemaBorder
 import com.example.novastreammobile.theme.CinemaElevated
+import com.example.novastreammobile.theme.NovaTheme
+import com.example.novastreammobile.theme.NovaThemePreset
+import com.example.novastreammobile.theme.NovaThemeState
 import com.example.novastreammobile.ui.components.SubtitlePreviewBox
 import com.example.novastreammobile.ui.components.bounceClick
 import kotlinx.coroutines.Dispatchers
@@ -54,6 +93,7 @@ import kotlinx.coroutines.withContext
 @Composable
 fun SettingsScreen() {
     val context = LocalContext.current
+    val colors = NovaTheme.colors
     val coroutineScope = rememberCoroutineScope()
 
     var preferredAudio by remember {
@@ -76,6 +116,21 @@ fun SettingsScreen() {
     }
     var wifiOnlyDownloads by remember {
         mutableStateOf(UserPreferences.getDownloadOverWifiOnly(context))
+    }
+    var smartDownloadsEnabled by remember {
+        mutableStateOf(UserPreferences.getSmartDownloadsEnabled(context))
+    }
+    var autoDeleteDownloadsMode by remember {
+        mutableStateOf(UserPreferences.getAutoDeleteDownloadsMode(context))
+    }
+    var spoilerFreeMode by remember {
+        mutableStateOf(UserPreferences.getSpoilerFreeMode(context))
+    }
+    var lowRamMode by remember {
+        mutableStateOf(UserPreferences.getLowRamMode(context))
+    }
+    var playerAutoRotate by remember {
+        mutableStateOf(UserPreferences.getPlayerAutoRotate(context))
     }
     var oledMode by remember {
         mutableStateOf(UserPreferences.getPureBlackOledMode(context))
@@ -105,14 +160,622 @@ fun SettingsScreen() {
     }
 
     var showResetDialog by remember { mutableStateOf(false) }
+    var showWhatsNewSheet by remember { mutableStateOf(false) }
+    var showAudioQualitySheet by remember { mutableStateOf(false) }
+    var showPlayerSubtitlesSheet by remember { mutableStateOf(false) }
+    var showStorageSheet by remember { mutableStateOf(false) }
+    var showBackupTrackersSheet by remember { mutableStateOf(false) }
+    var showBugReportSheet by remember { mutableStateOf(false) }
+    var bugReportNotes by remember { mutableStateOf("") }
+    var showCreatorNoteDialog by remember { mutableStateOf(false) }
+
+    // Google Sign-In, Drive Cloud Backup & Sync Code States
+    val authState by AuthManager.userState.collectAsState()
+    var autoCloudBackup by remember { mutableStateOf(UserPreferences.getAutoCloudBackupEnabled(context)) }
+    var shareLeaderboard by remember { mutableStateOf(UserPreferences.getShareStatsLeaderboard(context)) }
+    var lastCloudBackupTs by remember { mutableLongStateOf(UserPreferences.getLastCloudBackupTimestamp(context)) }
+    var lastCloudBackupSummary by remember { mutableStateOf(UserPreferences.getLastCloudBackupSummary(context)) }
+    var isCloudBusy by remember { mutableStateOf(false) }
+    var isSigningIn by remember { mutableStateOf(false) }
+    var showDriveRestoreDialog by remember { mutableStateOf(false) }
+    var showSyncCodeImportDialog by remember { mutableStateOf(false) }
+    var syncCodeInput by remember { mutableStateOf("") }
+    var pendingDriveAction by remember { mutableStateOf<String?>(null) }
+
+    // Backup & Tracker Sync states
+    var importReplaceMode by remember { mutableStateOf(false) }
+    var showImportModeDialog by remember { mutableStateOf(false) }
+    var showAniListDialog by remember { mutableStateOf(false) }
+    var showMalDialog by remember { mutableStateOf(false) }
+    var isSyncBusy by remember { mutableStateOf(false) }
+    var isCheckingUpdate by remember { mutableStateOf(false) }
+    var settingsUpdateInfo by remember { mutableStateOf<com.example.novastreammobile.data.sync.AppUpdateInfo?>(null) }
+
+    fun refreshUiPreferencesAfterRestore() {
+        preferredAudio = UserPreferences.getPreferredAudioLanguage(context)
+        selectedQuality = UserPreferences.getDefaultQuality(context)
+        seekDuration = UserPreferences.getSeekDuration(context)
+        autoSkipIntro = UserPreferences.getAutoSkipIntro(context)
+        autoPlayNext = UserPreferences.getAutoPlayNext(context)
+        hardwareAccel = UserPreferences.getHardwareAcceleration(context)
+        wifiOnlyDownloads = UserPreferences.getDownloadOverWifiOnly(context)
+        oledMode = UserPreferences.getPureBlackOledMode(context)
+        NovaThemeState.setOled(context, oledMode)
+        NovaThemeState.selectPreset(context, NovaThemePreset.fromId(UserPreferences.getThemePreset(context)))
+        subtitleFontSize = UserPreferences.getSubtitleFontSize(context)
+        subtitleTextColor = UserPreferences.getSubtitleTextColor(context)
+        subtitleBgStyle = UserPreferences.getSubtitleBgStyle(context)
+        subtitleEdgeStyle = UserPreferences.getSubtitleEdgeStyle(context)
+        autoCloudBackup = UserPreferences.getAutoCloudBackupEnabled(context)
+        shareLeaderboard = UserPreferences.getShareStatsLeaderboard(context)
+    }
+
+    fun formatSyncTime(ts: Long): String {
+        if (ts <= 0L) return "Not backed up yet"
+        val fmt = java.text.SimpleDateFormat("MMM d · h:mm a", java.util.Locale.getDefault())
+        return fmt.format(java.util.Date(ts))
+    }
+
+    val driveConsentLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) { res ->
+        val action = pendingDriveAction
+        pendingDriveAction = null
+        AuthManager.refreshState(context)
+        if (res.resultCode == android.app.Activity.RESULT_OK && action != null) {
+            coroutineScope.launch {
+                isCloudBusy = true
+                if (action == "backup") {
+                    DriveBackupManager.backupNow(context).onSuccess { info ->
+                        lastCloudBackupTs = info.modifiedTimeMs
+                        lastCloudBackupSummary = "${info.libraryCount} anime · ${info.historyCount} episodes"
+                        Toast.makeText(context, "Backed up to Google Drive!", Toast.LENGTH_LONG).show()
+                    }.onFailure { err ->
+                        Toast.makeText(context, err.message ?: "Drive backup failed", Toast.LENGTH_LONG).show()
+                    }
+                } else if (action.startsWith("restore:")) {
+                    val replace = action.endsWith("replace")
+                    DriveBackupManager.restoreLatest(context, replaceExisting = replace).onSuccess { summary ->
+                        refreshUiPreferencesAfterRestore()
+                        lastCloudBackupTs = UserPreferences.getLastCloudBackupTimestamp(context)
+                        lastCloudBackupSummary = UserPreferences.getLastCloudBackupSummary(context)
+                        Toast.makeText(
+                            context,
+                            "Restored ${summary.libraryImported} anime & ${summary.historyImported} history records from Drive!",
+                            Toast.LENGTH_LONG
+                        ).show()
+                    }.onFailure { err ->
+                        Toast.makeText(context, err.message ?: "Drive restore failed", Toast.LENGTH_LONG).show()
+                    }
+                }
+                isCloudBusy = false
+            }
+        }
+    }
+
+    fun runDriveBackup() {
+        coroutineScope.launch {
+            isCloudBusy = true
+            DriveBackupManager.backupNow(context).onSuccess { info ->
+                lastCloudBackupTs = info.modifiedTimeMs
+                lastCloudBackupSummary = "${info.libraryCount} anime · ${info.historyCount} episodes"
+                Toast.makeText(
+                    context,
+                    "Cloud backup saved (${info.libraryCount} anime · ${info.historyCount} eps)",
+                    Toast.LENGTH_LONG
+                ).show()
+            }.onFailure { err ->
+                if (err is DriveConsentRequiredException && err.recoveryIntent != null) {
+                    pendingDriveAction = "backup"
+                    driveConsentLauncher.launch(err.recoveryIntent)
+                } else {
+                    Toast.makeText(context, err.message ?: "Drive backup failed", Toast.LENGTH_LONG).show()
+                }
+            }
+            isCloudBusy = false
+        }
+    }
+
+    fun runDriveRestore(replaceExisting: Boolean) {
+        coroutineScope.launch {
+            isCloudBusy = true
+            DriveBackupManager.restoreLatest(context, replaceExisting = replaceExisting).onSuccess { summary ->
+                refreshUiPreferencesAfterRestore()
+                lastCloudBackupTs = UserPreferences.getLastCloudBackupTimestamp(context)
+                lastCloudBackupSummary = UserPreferences.getLastCloudBackupSummary(context)
+                Toast.makeText(
+                    context,
+                    "Restored ${summary.libraryImported} anime & ${summary.historyImported} history records!",
+                    Toast.LENGTH_LONG
+                ).show()
+            }.onFailure { err ->
+                if (err is DriveConsentRequiredException && err.recoveryIntent != null) {
+                    pendingDriveAction = if (replaceExisting) "restore:replace" else "restore:merge"
+                    driveConsentLauncher.launch(err.recoveryIntent)
+                } else {
+                    Toast.makeText(context, err.message ?: "Drive restore failed", Toast.LENGTH_LONG).show()
+                }
+            }
+            isCloudBusy = false
+        }
+    }
+
+    val googleSignInLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        coroutineScope.launch {
+            isSigningIn = true
+            val res = AuthManager.handleSignInResult(context, result.data)
+            isSigningIn = false
+            res.onSuccess { user ->
+                Toast.makeText(context, "Signed in as ${user.displayName}", Toast.LENGTH_SHORT).show()
+                DriveBackupManager.getCloudBackupMetadata(context).getOrNull()?.let { meta ->
+                    lastCloudBackupTs = meta.modifiedTimeMs
+                    lastCloudBackupSummary = "${meta.libraryCount} anime · ${meta.historyCount} episodes"
+                    UserPreferences.setLastCloudBackupTimestamp(context, meta.modifiedTimeMs)
+                    UserPreferences.setLastCloudBackupSummary(context, lastCloudBackupSummary)
+                }
+            }.onFailure { err ->
+                Toast.makeText(context, err.message ?: "Google Sign-In failed", Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+
+    LaunchedEffect(authState.isSignedIn) {
+        if (authState.isSignedIn && authState.hasDriveScope) {
+            DriveBackupManager.getCloudBackupMetadata(context).getOrNull()?.let { meta ->
+                lastCloudBackupTs = meta.modifiedTimeMs
+                lastCloudBackupSummary = "${meta.libraryCount} anime · ${meta.historyCount} episodes"
+                UserPreferences.setLastCloudBackupTimestamp(context, meta.modifiedTimeMs)
+                UserPreferences.setLastCloudBackupSummary(context, lastCloudBackupSummary)
+            }
+        }
+    }
+
+    if (showDriveRestoreDialog) {
+        AlertDialog(
+            onDismissRequest = { showDriveRestoreDialog = false },
+            containerColor = colors.surfaceContainerLow,
+            title = { Text("Restore from Google Drive", fontWeight = FontWeight.Bold, color = colors.onSurface) },
+            text = {
+                Text(
+                    "Merge your Drive cloud backup with local tracking data, or replace local Watchlist & History completely.",
+                    color = colors.onSurfaceVariant,
+                    fontSize = 13.sp
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showDriveRestoreDialog = false
+                        runDriveRestore(replaceExisting = false)
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = colors.primary, contentColor = colors.onPrimary)
+                ) {
+                    Text("Merge & Restore", fontWeight = FontWeight.Bold, color = colors.onSurface)
+                }
+            },
+            dismissButton = {
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    TextButton(
+                        onClick = {
+                            showDriveRestoreDialog = false
+                            runDriveRestore(replaceExisting = true)
+                        }
+                    ) {
+                        Text("Replace All", color = Color(0xFFEF4444), fontWeight = FontWeight.SemiBold)
+                    }
+                    TextButton(onClick = { showDriveRestoreDialog = false }) {
+                        Text("Cancel", color = colors.onSurfaceVariant)
+                    }
+                }
+            }
+        )
+    }
+
+    if (showSyncCodeImportDialog) {
+        AlertDialog(
+            onDismissRequest = { showSyncCodeImportDialog = false },
+            containerColor = colors.surfaceContainerLow,
+            title = { Text("Restore NOVA2 Sync Code", fontWeight = FontWeight.Bold, color = colors.onSurface) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        "Paste a NOVA2:... sync code generated from another NovaStream device.",
+                        color = colors.onSurfaceVariant,
+                        fontSize = 12.sp
+                    )
+                    OutlinedTextField(
+                        value = syncCodeInput,
+                        onValueChange = { syncCodeInput = it },
+                        placeholder = { Text("NOVA2:...", color = colors.onSurfaceVariant) },
+                        maxLines = 4,
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = colors.primary,
+                            unfocusedBorderColor = colors.outlineVariant,
+                            focusedTextColor = colors.onSurface,
+                            unfocusedTextColor = colors.onSurface
+                        ),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        val raw = syncCodeInput.trim()
+                        showSyncCodeImportDialog = false
+                        coroutineScope.launch {
+                            BackupManager.decodeAndImportSyncCode(context, raw, replaceExisting = false).onSuccess { sum ->
+                                refreshUiPreferencesAfterRestore()
+                                Toast.makeText(
+                                    context,
+                                    "Restored ${sum.libraryImported} anime & ${sum.historyImported} episodes!",
+                                    Toast.LENGTH_LONG
+                                ).show()
+                            }.onFailure { err ->
+                                Toast.makeText(context, err.message ?: "Invalid sync code", Toast.LENGTH_LONG).show()
+                            }
+                        }
+                    },
+                    enabled = syncCodeInput.trim().startsWith("NOVA2:"),
+                    colors = ButtonDefaults.buttonColors(containerColor = colors.primary, contentColor = colors.onPrimary)
+                ) {
+                    Text("Merge Restore", color = colors.onSurface, fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showSyncCodeImportDialog = false }) {
+                    Text("Cancel", color = colors.onSurfaceVariant)
+                }
+            }
+        )
+    }
+
+    settingsUpdateInfo?.let { update ->
+        com.example.novastreammobile.ui.components.AppUpdateDialog(
+            update = update,
+            onDismiss = { settingsUpdateInfo = null },
+            onSkipVersion = {
+                UserPreferences.setSkippedUpdateVersion(context, update.tagName)
+                settingsUpdateInfo = null
+            }
+        )
+    }
+
+    var aniListUsername by remember { mutableStateOf(UserPreferences.getAniListUsername(context)) }
+    var aniListToken by remember { mutableStateOf(UserPreferences.getAniListToken(context)) }
+    var aniListClientId by remember { mutableStateOf(UserPreferences.getAniListClientId(context)) }
+    var autoSyncAniList by remember { mutableStateOf(UserPreferences.getAutoSyncAniList(context)) }
+
+    var malUsername by remember { mutableStateOf(UserPreferences.getMalUsername(context)) }
+    var malToken by remember { mutableStateOf(UserPreferences.getMalToken(context)) }
+    var malClientId by remember { mutableStateOf(UserPreferences.getMalClientId(context)) }
+
+    val exportBackupLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/json")
+    ) { uri ->
+        if (uri != null) {
+            coroutineScope.launch {
+                val res = com.example.novastreammobile.data.backup.BackupManager.exportToUri(context, uri)
+                res.onSuccess { summary ->
+                    Toast.makeText(
+                        context,
+                        "Exported ${summary.libraryCount} anime & ${summary.historyCount} history items!",
+                        Toast.LENGTH_LONG
+                    ).show()
+                }.onFailure { err ->
+                    Toast.makeText(context, "Export failed: ${err.message}", Toast.LENGTH_LONG).show()
+                }
+            }
+        }
+    }
+
+    val importBackupLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            coroutineScope.launch {
+                val res = com.example.novastreammobile.data.backup.BackupManager.importFromUri(
+                    context = context,
+                    uri = uri,
+                    replaceExisting = importReplaceMode
+                )
+                res.onSuccess { summary ->
+                    preferredAudio = UserPreferences.getPreferredAudioLanguage(context)
+                    selectedQuality = UserPreferences.getDefaultQuality(context)
+                    seekDuration = UserPreferences.getSeekDuration(context)
+                    autoSkipIntro = UserPreferences.getAutoSkipIntro(context)
+                    autoPlayNext = UserPreferences.getAutoPlayNext(context)
+                    hardwareAccel = UserPreferences.getHardwareAcceleration(context)
+                    wifiOnlyDownloads = UserPreferences.getDownloadOverWifiOnly(context)
+                    oledMode = UserPreferences.getPureBlackOledMode(context)
+        NovaThemeState.setOled(context, oledMode)
+        NovaThemeState.selectPreset(context, NovaThemePreset.fromId(UserPreferences.getThemePreset(context)))
+                    subtitleFontSize = UserPreferences.getSubtitleFontSize(context)
+                    subtitleTextColor = UserPreferences.getSubtitleTextColor(context)
+                    subtitleBgStyle = UserPreferences.getSubtitleBgStyle(context)
+                    subtitleEdgeStyle = UserPreferences.getSubtitleEdgeStyle(context)
+                    Toast.makeText(
+                        context,
+                        "Restored ${summary.libraryImported} anime & ${summary.historyImported} history records!",
+                        Toast.LENGTH_LONG
+                    ).show()
+                }.onFailure { err ->
+                    Toast.makeText(context, "Import failed: ${err.message}", Toast.LENGTH_LONG).show()
+                }
+            }
+        }
+    }
+
+    if (showImportModeDialog) {
+        AlertDialog(
+            onDismissRequest = { showImportModeDialog = false },
+            containerColor = colors.surfaceContainerLow,
+            title = { Text("Restore Backup Mode", fontWeight = FontWeight.Bold, color = colors.onSurface) },
+            text = {
+                Text(
+                    "Choose whether to merge backup entries with your current Library & History, or replace local tracking data completely.",
+                    color = colors.onSurfaceVariant,
+                    fontSize = 13.sp
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        importReplaceMode = false
+                        showImportModeDialog = false
+                        importBackupLauncher.launch(arrayOf("application/json", "*/*"))
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = colors.primary, contentColor = colors.onPrimary)
+                ) {
+                    Text("Merge & Restore", fontWeight = FontWeight.Bold, color = colors.onSurface)
+                }
+            },
+            dismissButton = {
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    TextButton(
+                        onClick = {
+                            importReplaceMode = true
+                            showImportModeDialog = false
+                            importBackupLauncher.launch(arrayOf("application/json", "*/*"))
+                        }
+                    ) {
+                        Text("Replace All", color = Color(0xFFEF4444), fontWeight = FontWeight.SemiBold)
+                    }
+                    TextButton(onClick = { showImportModeDialog = false }) {
+                        Text("Cancel", color = colors.onSurfaceVariant)
+                    }
+                }
+            }
+        )
+    }
+
+    if (showAniListDialog) {
+        AlertDialog(
+            onDismissRequest = { showAniListDialog = false },
+            containerColor = colors.surfaceContainerLow,
+            title = { Text("AniList Sync Setup", fontWeight = FontWeight.Bold, color = colors.onSurface) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        "Pull your public AniList watchlist by username, or connect a token / Client ID for two-way episode progress sync.",
+                        color = colors.onSurfaceVariant,
+                        fontSize = 12.sp
+                    )
+                    OutlinedTextField(
+                        value = aniListUsername,
+                        onValueChange = { aniListUsername = it },
+                        label = { Text("AniList Username", fontSize = 12.sp) },
+                        singleLine = true,
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = colors.primary,
+                            unfocusedBorderColor = colors.outlineVariant,
+                            focusedTextColor = colors.onSurface,
+                            unfocusedTextColor = colors.onSurface
+                        )
+                    )
+                    OutlinedTextField(
+                        value = aniListToken,
+                        onValueChange = { aniListToken = it },
+                        label = { Text("Personal Access Token (Optional 2-Way)", fontSize = 11.sp) },
+                        singleLine = true,
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = colors.primary,
+                            unfocusedBorderColor = colors.outlineVariant,
+                            focusedTextColor = colors.onSurface,
+                            unfocusedTextColor = colors.onSurface
+                        )
+                    )
+                    OutlinedTextField(
+                        value = aniListClientId,
+                        onValueChange = { aniListClientId = it },
+                        label = { Text("OAuth Client ID (Optional Browser Login)", fontSize = 11.sp) },
+                        singleLine = true,
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = colors.primary,
+                            unfocusedBorderColor = colors.outlineVariant,
+                            focusedTextColor = colors.onSurface,
+                            unfocusedTextColor = colors.onSurface
+                        )
+                    )
+                    if (aniListClientId.isNotBlank()) {
+                        OutlinedButton(
+                            onClick = {
+                                UserPreferences.setAniListClientId(context, aniListClientId)
+                                val url = com.example.novastreammobile.data.sync.TrackerSyncManager.buildAniListOAuthUrl(aniListClientId)
+                                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                                showAniListDialog = false
+                            },
+                            border = androidx.compose.foundation.BorderStroke(1.dp, CinemaAccent)
+                        ) {
+                            Text("Authorize via AniList Browser", fontSize = 12.sp, color = colors.primary)
+                        }
+                    }
+                    if (aniListToken.isNotBlank() || aniListUsername.isNotBlank()) {
+                        TextButton(
+                            onClick = {
+                                aniListUsername = ""
+                                aniListToken = ""
+                                UserPreferences.setAniListUsername(context, "")
+                                UserPreferences.setAniListToken(context, "")
+                                Toast.makeText(context, "AniList disconnected", Toast.LENGTH_SHORT).show()
+                                showAniListDialog = false
+                            }
+                        ) {
+                            Text("Disconnect AniList", color = Color(0xFFEF4444), fontSize = 12.sp)
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    enabled = !isSyncBusy,
+                    onClick = {
+                        isSyncBusy = true
+                        UserPreferences.setAniListUsername(context, aniListUsername)
+                        UserPreferences.setAniListToken(context, aniListToken)
+                        UserPreferences.setAniListClientId(context, aniListClientId)
+                        coroutineScope.launch {
+                            val res = com.example.novastreammobile.data.sync.TrackerSyncManager.syncWithAniList(
+                                context = context,
+                                userNameOverride = aniListUsername
+                            )
+                            isSyncBusy = false
+                            res.onSuccess { s ->
+                                aniListUsername = s.accountName
+                                Toast.makeText(
+                                    context,
+                                    "AniList synced (${s.accountName}): pulled ${s.pulledCount}, pushed ${s.pushedCount}",
+                                    Toast.LENGTH_LONG
+                                ).show()
+                                showAniListDialog = false
+                            }.onFailure { err ->
+                                Toast.makeText(context, "AniList error: ${err.message}", Toast.LENGTH_LONG).show()
+                            }
+                        }
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = colors.primary, contentColor = colors.onPrimary)
+                ) {
+                    Text(if (isSyncBusy) "Syncing..." else "Save & Sync", color = colors.onSurface, fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showAniListDialog = false }) {
+                    Text("Close", color = colors.onSurfaceVariant)
+                }
+            }
+        )
+    }
+
+    if (showMalDialog) {
+        AlertDialog(
+            onDismissRequest = { showMalDialog = false },
+            containerColor = colors.surfaceContainerLow,
+            title = { Text("MyAnimeList Sync Setup", fontWeight = FontWeight.Bold, color = colors.onSurface) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        "Authenticate with your MyAnimeList OAuth Client ID (PKCE redirect: novastream://auth/mal) or paste a MAL Bearer token.",
+                        color = colors.onSurfaceVariant,
+                        fontSize = 12.sp
+                    )
+                    OutlinedTextField(
+                        value = malClientId,
+                        onValueChange = { malClientId = it },
+                        label = { Text("MAL Client ID (OAuth PKCE)", fontSize = 12.sp) },
+                        singleLine = true,
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = colors.primary,
+                            unfocusedBorderColor = colors.outlineVariant,
+                            focusedTextColor = colors.onSurface,
+                            unfocusedTextColor = colors.onSurface
+                        )
+                    )
+                    if (malClientId.isNotBlank()) {
+                        OutlinedButton(
+                            onClick = {
+                                UserPreferences.setMalClientId(context, malClientId)
+                                val url = com.example.novastreammobile.data.sync.TrackerSyncManager.buildMalOAuthUrl(context, malClientId)
+                                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                                showMalDialog = false
+                            },
+                            border = androidx.compose.foundation.BorderStroke(1.dp, CinemaAccent)
+                        ) {
+                            Text("Authorize via MyAnimeList Browser", fontSize = 12.sp, color = colors.primary)
+                        }
+                    }
+                    OutlinedTextField(
+                        value = malToken,
+                        onValueChange = { malToken = it },
+                        label = { Text("MAL Access Token", fontSize = 12.sp) },
+                        singleLine = true,
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = colors.primary,
+                            unfocusedBorderColor = colors.outlineVariant,
+                            focusedTextColor = colors.onSurface,
+                            unfocusedTextColor = colors.onSurface
+                        )
+                    )
+                    if (malToken.isNotBlank()) {
+                        TextButton(
+                            onClick = {
+                                malUsername = ""
+                                malToken = ""
+                                UserPreferences.setMalUsername(context, "")
+                                UserPreferences.setMalToken(context, "")
+                                Toast.makeText(context, "MyAnimeList disconnected", Toast.LENGTH_SHORT).show()
+                                showMalDialog = false
+                            }
+                        ) {
+                            Text("Disconnect MyAnimeList", color = Color(0xFFEF4444), fontSize = 12.sp)
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    enabled = !isSyncBusy && malToken.isNotBlank(),
+                    onClick = {
+                        isSyncBusy = true
+                        UserPreferences.setMalClientId(context, malClientId)
+                        UserPreferences.setMalToken(context, malToken)
+                        coroutineScope.launch {
+                            val res = com.example.novastreammobile.data.sync.TrackerSyncManager.syncWithMal(context)
+                            isSyncBusy = false
+                            res.onSuccess { s ->
+                                malUsername = s.accountName
+                                Toast.makeText(
+                                    context,
+                                    "MAL synced (${s.accountName}): pulled ${s.pulledCount}, pushed ${s.pushedCount}",
+                                    Toast.LENGTH_LONG
+                                ).show()
+                                showMalDialog = false
+                            }.onFailure { err ->
+                                Toast.makeText(context, "MAL sync error: ${err.message}", Toast.LENGTH_LONG).show()
+                            }
+                        }
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = colors.primary, contentColor = colors.onPrimary)
+                ) {
+                    Text(if (isSyncBusy) "Syncing..." else "Sync MAL", color = colors.onSurface, fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showMalDialog = false }) {
+                    Text("Close", color = colors.onSurfaceVariant)
+                }
+            }
+        )
+    }
 
     // Reset Confirmation Dialog
     if (showResetDialog) {
         AlertDialog(
             onDismissRequest = { showResetDialog = false },
-            containerColor = Color(0xFF141522),
-            titleContentColor = Color.White,
-            textContentColor = Color.White.copy(alpha = 0.8f),
+            containerColor = colors.surfaceContainerLow,
+            titleContentColor = colors.onSurface,
+            textContentColor = colors.onSurfaceVariant,
             title = {
                 Text(
                     text = "Reset All History & Library?",
@@ -149,12 +812,12 @@ fun SettingsScreen() {
                         containerColor = Color(0xFFEF4444)
                     )
                 ) {
-                    Text("Reset Everything", fontWeight = FontWeight.Bold, color = Color.White)
+                    Text("Reset Everything", fontWeight = FontWeight.Bold, color = colors.onSurface)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showResetDialog = false }) {
-                    Text("Cancel", color = Color.White.copy(alpha = 0.7f))
+                    Text("Cancel", color = colors.onSurfaceVariant)
                 }
             }
         )
@@ -164,7 +827,7 @@ fun SettingsScreen() {
     if (showLocationSheet) {
         ModalBottomSheet(
             onDismissRequest = { showLocationSheet = false },
-            containerColor = Color(0xFF0E0F17),
+            containerColor = colors.surfaceContainerLow,
             tonalElevation = 0.dp,
             shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
             dragHandle = {
@@ -274,70 +937,138 @@ fun SettingsScreen() {
         }
     }
 
-    LazyColumn(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(horizontal = 16.dp),
-        contentPadding = PaddingValues(top = 24.dp, bottom = 80.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
-    ) {
-        item {
-            Text(
-                text = "Settings",
-                style = MaterialTheme.typography.headlineMedium,
-                fontWeight = FontWeight.Bold,
-                color = Color.White
-            )
-        }
-
-        // Section: Audio & Language
-        item {
-            Text(
-                text = "AUDIO & LANGUAGE",
-                fontSize = 12.sp,
-                fontWeight = FontWeight.Bold,
-                color = CinemaAccent,
-                modifier = Modifier.padding(top = 8.dp)
-            )
-        }
-
-        item {
+    if (showWhatsNewSheet) {
+        ModalBottomSheet(
+            onDismissRequest = { showWhatsNewSheet = false },
+            containerColor = colors.surfaceContainerLow,
+            dragHandle = { BottomSheetDefaults.DragHandle(color = colors.onSurfaceVariant.copy(alpha = 0.4f)) }
+        ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(CinemaElevated)
-                    .border(1.dp, CinemaBorder, RoundedCornerShape(16.dp))
-                    .padding(16.dp)
+                    .padding(horizontal = 20.dp)
+                    .padding(bottom = 28.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Icon(Icons.Filled.SystemUpdate, contentDescription = null, tint = colors.primary)
+                    Text(
+                        text = "What's New in NovaStream",
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = Color.White
+                    )
+                }
+
+                listOf(
+                    "v2.0.0 — Vivid Prism Redesign, Wrapped & Cloud Sync" to listOf(
+                        "• 6 Stitch Color Themes + Pure OLED Black mode with live switching",
+                        "• Hold any anime tile for desktop-style quick shortcuts (Play, Details, Watchlist, Download, Share)",
+                        "• Player upgrades: Auto-Rotate on tilt, long-press 2.0x Turbo, pinch-to-zoom, 5 crop presets & Ep N+1 pre-fetch",
+                        "• WatchAnimeWorld-first multi-site Hindi Dub search & fixed Japanese Sub soft subtitles",
+                        "• Smart Downloads on Wi-Fi, Auto-Delete watched, Download audio badges & Remaining watchlist time",
+                        "• Interactive 2026 NovaStream Wrapped, Google Drive Cloud Backup, Leaderboard & Discord bug reporter"
+                    ),
+                    "v1.5.9.1 — Playback & HTTP/2 Hotfix" to listOf(
+                        "• Fixed ExoPlayer 'Source error' (HTTP 403) by upgrading video transport to OkHttp HTTP/2",
+                        "• Added segment health verification & automatic fallback across stream servers"
+                    ),
+                    "v1.5.9 — Player Overlay Cleanup" to listOf(
+                        "• Removed the overlapping bottom Prev/Next episode pill so the seekbar stays clear"
+                    ),
+                    "v1.5.8 — Player Controls & Keep-Awake Fix" to listOf(
+                        "• Fixed Play/Pause, -10s/+10s, and Prev/Next Episode controls in Player",
+                        "• Fixed display turning off mid-episode when system timeout is short",
+                        "• Added responsive bottom seekbar with YouTube-style live time preview"
+                    ),
+                    "v1.5.7 — Cinema Polish & Movies" to listOf(
+                        "• Floating Glass Cinema Dock & branded Settings header card",
+                        "• Anime Movies filter (All | Series | Movies) + Top Anime Movies shelf",
+                        "• Center horizontal swipe-to-seek gesture with live time preview HUD",
+                        "• Sticky translucent detail header, quick Share, and Mark All Watched",
+                        "• Library quick filters across Downloads & Watch History"
+                    ),
+                    "v1.5.6 — Stats, Achievements & Auto-Updater" to listOf(
+                        "• Expanded mid-hard Anime Stats achievements & shareable Stats Card",
+                        "• Auto-update dialog pop-up check on app launch + live Firebase presence"
+                    ),
+                    "v1.5.5 — Stats & Hindi Dub Polish" to listOf(
+                        "• Interactive Watch Stats & Ranks with genre mastery insights",
+                        "• Isolated Hindi Dub tab with multi-season support & downloads"
+                    )
+                ).forEachIndexed { idx, (versionTitle, bullets) ->
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(if (idx == 0) colors.primaryContainer.copy(alpha = 0.28f) else colors.surfaceContainer)
+                            .border(
+                                1.dp,
+                                if (idx == 0) colors.primary else colors.outlineVariant,
+                                RoundedCornerShape(14.dp)
+                            )
+                            .padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Text(
+                            text = versionTitle,
+                            color = if (idx == 0) colors.onSurface else colors.primary,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                        bullets.forEach { line ->
+                            Text(
+                                text = line,
+                                color = colors.onSurfaceVariant,
+                                fontSize = 12.sp
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+
+    // Sheet 1: Audio & Streaming Quality
+    if (showAudioQualitySheet) {
+        ModalBottomSheet(
+            onDismissRequest = { showAudioQualitySheet = false },
+            containerColor = colors.surfaceContainerLow,
+            dragHandle = { BottomSheetDefaults.DragHandle(color = colors.onSurfaceVariant.copy(alpha = 0.4f)) }
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 20.dp)
+                    .padding(bottom = 28.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
+                Text(
+                    text = "Audio & Video Quality",
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = colors.onSurface
+                )
+
                 Text(
                     text = "Default Audio Language",
                     fontWeight = FontWeight.Bold,
-                    color = Color.White,
-                    fontSize = 15.sp
+                    color = colors.onSurface,
+                    fontSize = 14.sp
                 )
-                Spacer(modifier = Modifier.height(2.dp))
-                Text(
-                    text = "Preferred voice track for all anime streams and episode playback",
-                    color = Color.White.copy(alpha = 0.5f),
-                    fontSize = 12.sp
-                )
-
-                Spacer(modifier = Modifier.height(14.dp))
-
-                // Option Cards: Sub vs Dub
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    // Japanese Sub Card
                     val isSub = preferredAudio == UserPreferences.AUDIO_SUB
                     AudioOptionCard(
                         modifier = Modifier.weight(1f),
                         emoji = "🇯🇵",
                         title = "Sub (Japanese)",
                         badge = "ORIGINAL",
-                        subtitle = "Original voice with English subtitles",
+                        subtitle = "Original voice with subtitles",
                         isSelected = isSub,
                         onClick = {
                             if (!isSub) {
@@ -347,15 +1078,13 @@ fun SettingsScreen() {
                             }
                         }
                     )
-
-                    // English Dub Card
                     val isDub = preferredAudio == UserPreferences.AUDIO_DUB
                     AudioOptionCard(
                         modifier = Modifier.weight(1f),
                         emoji = "🇺🇸",
                         title = "Dub (English)",
-                        badge = "ENGLISH DUB",
-                        subtitle = "English voiceover (falls back to Sub if unavailable)",
+                        badge = "DUB",
+                        subtitle = "English voiceover (falls back to Sub)",
                         isSelected = isDub,
                         onClick = {
                             if (!isDub) {
@@ -366,56 +1095,25 @@ fun SettingsScreen() {
                         }
                     )
                 }
-            }
-        }
 
-        // Section: Playback
-        // Section: Streaming Quality
-        item {
-            Text(
-                text = "STREAMING QUALITY",
-                fontSize = 12.sp,
-                fontWeight = FontWeight.Bold,
-                color = CinemaAccent,
-                modifier = Modifier.padding(top = 8.dp)
-            )
-        }
+                HorizontalDivider(color = colors.outlineVariant)
 
-        item {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(CinemaElevated)
-                    .border(1.dp, CinemaBorder, RoundedCornerShape(16.dp))
-                    .padding(16.dp)
-            ) {
                 Text(
                     text = "Default Video Resolution",
                     fontWeight = FontWeight.Bold,
-                    color = Color.White,
-                    fontSize = 15.sp
+                    color = colors.onSurface,
+                    fontSize = 14.sp
                 )
-                Spacer(modifier = Modifier.height(2.dp))
-                Text(
-                    text = "Controls video resolution caps and bandwidth limits in ExoPlayer",
-                    color = Color.White.copy(alpha = 0.5f),
-                    fontSize = 12.sp
-                )
-
-                Spacer(modifier = Modifier.height(14.dp))
-
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         QualityCard(
                             modifier = Modifier.weight(1f),
                             label = "Auto (Adaptive)",
-                            desc = "Best bitrate automatically",
+                            desc = "Best quality for connection",
                             isSelected = selectedQuality == UserPreferences.QUALITY_AUTO,
                             onClick = {
                                 selectedQuality = UserPreferences.QUALITY_AUTO
                                 UserPreferences.setDefaultQuality(context, UserPreferences.QUALITY_AUTO)
-                                Toast.makeText(context, "Quality set to Auto (Adaptive)", Toast.LENGTH_SHORT).show()
                             }
                         )
                         QualityCard(
@@ -426,7 +1124,6 @@ fun SettingsScreen() {
                             onClick = {
                                 selectedQuality = UserPreferences.QUALITY_1080
                                 UserPreferences.setDefaultQuality(context, UserPreferences.QUALITY_1080)
-                                Toast.makeText(context, "Quality locked to 1080p Full HD", Toast.LENGTH_SHORT).show()
                             }
                         )
                     }
@@ -434,266 +1131,73 @@ fun SettingsScreen() {
                         QualityCard(
                             modifier = Modifier.weight(1f),
                             label = "720p HD",
-                            desc = "Balanced bandwidth",
+                            desc = "Balanced data usage",
                             isSelected = selectedQuality == UserPreferences.QUALITY_720,
                             onClick = {
                                 selectedQuality = UserPreferences.QUALITY_720
                                 UserPreferences.setDefaultQuality(context, UserPreferences.QUALITY_720)
-                                Toast.makeText(context, "Quality set to 720p HD", Toast.LENGTH_SHORT).show()
                             }
                         )
                         QualityCard(
                             modifier = Modifier.weight(1f),
-                            label = "480p Data Saver",
+                            label = "480p Saver",
                             desc = "Lowest data usage",
                             isSelected = selectedQuality == UserPreferences.QUALITY_480,
                             onClick = {
                                 selectedQuality = UserPreferences.QUALITY_480
                                 UserPreferences.setDefaultQuality(context, UserPreferences.QUALITY_480)
-                                Toast.makeText(context, "Quality set to 480p Data Saver", Toast.LENGTH_SHORT).show()
                             }
                         )
                     }
                 }
             }
         }
+    }
 
-        // Section: Player Controls & Automation
-        item {
-            Text(
-                text = "PLAYER & CONTROLS",
-                fontSize = 12.sp,
-                fontWeight = FontWeight.Bold,
-                color = CinemaAccent,
-                modifier = Modifier.padding(top = 8.dp)
-            )
-        }
-
-        item {
+    // Sheet 2: Player Controls & Subtitles
+    if (showPlayerSubtitlesSheet) {
+        ModalBottomSheet(
+            onDismissRequest = { showPlayerSubtitlesSheet = false },
+            containerColor = colors.surfaceContainerLow,
+            dragHandle = { BottomSheetDefaults.DragHandle(color = colors.onSurfaceVariant.copy(alpha = 0.4f)) }
+        ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(CinemaElevated)
-                    .border(1.dp, CinemaBorder, RoundedCornerShape(16.dp))
-            ) {
-                // Seek duration row
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(16.dp)
-                ) {
-                    Text("Seek Jump Duration", fontWeight = FontWeight.Bold, color = Color.White, fontSize = 14.sp)
-                    Text("Time skipped when tapping forward, backward, or double-tapping", color = Color.White.copy(alpha = 0.5f), fontSize = 12.sp)
-                    Spacer(modifier = Modifier.height(10.dp))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        listOf(5, 10, 15, 30).forEach { sec ->
-                            val isSelected = seekDuration == sec
-                            Box(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(if (isSelected) CinemaAccent.copy(alpha = 0.2f) else Color(0x33141522))
-                                    .border(
-                                        width = if (isSelected) 1.5.dp else 1.dp,
-                                        color = if (isSelected) CinemaAccent else CinemaBorder,
-                                        shape = RoundedCornerShape(10.dp)
-                                    )
-                                    .clickable {
-                                        seekDuration = sec
-                                        UserPreferences.setSeekDuration(context, sec)
-                                        Toast.makeText(context, "Seek jump set to ${sec}s", Toast.LENGTH_SHORT).show()
-                                    }
-                                    .padding(vertical = 10.dp),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(
-                                    text = "${sec}s",
-                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                    color = if (isSelected) Color.White else Color.White.copy(alpha = 0.6f),
-                                    fontSize = 13.sp
-                                )
-                            }
-                        }
-                    }
-                }
-
-                HorizontalDivider(color = CinemaBorder)
-
-                SettingSwitchRow(
-                    title = "Auto-Skip Anime Openings",
-                    subtitle = "Enables floating 85s OP skip button during intro music",
-                    checked = autoSkipIntro,
-                    onCheckedChange = {
-                        autoSkipIntro = it
-                        UserPreferences.setAutoSkipIntro(context, it)
-                    }
-                )
-
-                HorizontalDivider(color = CinemaBorder)
-
-                SettingSwitchRow(
-                    title = "Auto-play Next Episode",
-                    subtitle = "Automatically load next episode when finished",
-                    checked = autoPlayNext,
-                    onCheckedChange = {
-                        autoPlayNext = it
-                        UserPreferences.setAutoPlayNext(context, it)
-                    }
-                )
-
-                HorizontalDivider(color = CinemaBorder)
-
-                SettingSwitchRow(
-                    title = "Hardware Acceleration",
-                    subtitle = "GPU-accelerated smooth 60fps playback",
-                    checked = hardwareAccel,
-                    onCheckedChange = {
-                        hardwareAccel = it
-                        UserPreferences.setHardwareAcceleration(context, it)
-                    }
-                )
-            }
-        }
-
-        // Section: Subtitle Customization
-        item {
-            Text(
-                text = "SUBTITLE APPEARANCE & STYLING",
-                fontSize = 12.sp,
-                fontWeight = FontWeight.Bold,
-                color = CinemaAccent,
-                modifier = Modifier.padding(top = 16.dp)
-            )
-        }
-
-        item {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(CinemaElevated)
-                    .border(1.dp, CinemaBorder, RoundedCornerShape(16.dp))
-                    .padding(16.dp),
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 20.dp)
+                    .padding(bottom = 28.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
                 Text(
-                    text = "Live Subtitle Preview",
-                    fontWeight = FontWeight.Bold,
-                    color = Color.White,
-                    fontSize = 14.sp
+                    text = "Player & Subtitles",
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = colors.onSurface
                 )
 
-                SubtitlePreviewBox(
-                    fontSizeSp = subtitleFontSize,
-                    textColorKey = subtitleTextColor,
-                    bgStyleKey = subtitleBgStyle,
-                    edgeStyleKey = subtitleEdgeStyle
-                )
-
-                // Font Size
-                Column {
-                    Text(
-                        text = "Font Size",
-                        fontWeight = FontWeight.SemiBold,
-                        color = Color.White.copy(alpha = 0.8f),
-                        fontSize = 13.sp
-                    )
-                    Spacer(modifier = Modifier.height(6.dp))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        listOf(
-                            "Small" to UserPreferences.SUBTITLE_SIZE_SMALL,
-                            "Medium" to UserPreferences.SUBTITLE_SIZE_MEDIUM,
-                            "Large" to UserPreferences.SUBTITLE_SIZE_LARGE,
-                            "X-Large" to UserPreferences.SUBTITLE_SIZE_XLARGE
-                        ).forEach { (label, sz) ->
-                            val isSelected = subtitleFontSize == sz
-                            Box(
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("Seek Jump Duration", fontWeight = FontWeight.Bold, color = colors.onSurface, fontSize = 14.sp)
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf(5, 10, 15, 30).forEach { sec ->
+                            val isSelected = seekDuration == sec
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = if (isSelected) colors.primaryContainer else colors.surfaceContainer,
+                                border = BorderStroke(1.dp, if (isSelected) colors.primary else colors.outlineVariant),
                                 modifier = Modifier
                                     .weight(1f)
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(if (isSelected) CinemaAccent.copy(alpha = 0.25f) else Color(0x33141522))
-                                    .border(
-                                        width = if (isSelected) 1.5.dp else 1.dp,
-                                        color = if (isSelected) CinemaAccent else CinemaBorder,
-                                        shape = RoundedCornerShape(10.dp)
-                                    )
                                     .clickable {
-                                        subtitleFontSize = sz
-                                        UserPreferences.setSubtitleFontSize(context, sz)
+                                        seekDuration = sec
+                                        UserPreferences.setSeekDuration(context, sec)
                                     }
-                                    .padding(vertical = 8.dp),
-                                contentAlignment = Alignment.Center
                             ) {
-                                Text(
-                                    text = label,
-                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                    color = if (isSelected) CinemaAccent else Color.White.copy(alpha = 0.6f),
-                                    fontSize = 11.5.sp
-                                )
-                            }
-                        }
-                    }
-                }
-
-                // Text Color
-                Column {
-                    Text(
-                        text = "Text Color",
-                        fontWeight = FontWeight.SemiBold,
-                        color = Color.White.copy(alpha = 0.8f),
-                        fontSize = 13.sp
-                    )
-                    Spacer(modifier = Modifier.height(6.dp))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        listOf(
-                            Triple("White", UserPreferences.SUBTITLE_COLOR_WHITE, Color.White),
-                            Triple("Gold", UserPreferences.SUBTITLE_COLOR_YELLOW, Color(0xFFFFE600)),
-                            Triple("Cyan", UserPreferences.SUBTITLE_COLOR_CYAN, Color(0xFF00E5FF)),
-                            Triple("Emerald", UserPreferences.SUBTITLE_COLOR_GREEN, Color(0xFF10B981))
-                        ).forEach { (label, key, swatch) ->
-                            val isSelected = subtitleTextColor == key
-                            Box(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(if (isSelected) CinemaAccent.copy(alpha = 0.25f) else Color(0x33141522))
-                                    .border(
-                                        width = if (isSelected) 1.5.dp else 1.dp,
-                                        color = if (isSelected) CinemaAccent else CinemaBorder,
-                                        shape = RoundedCornerShape(10.dp)
-                                    )
-                                    .clickable {
-                                        subtitleTextColor = key
-                                        UserPreferences.setSubtitleTextColor(context, key)
-                                    }
-                                    .padding(vertical = 8.dp),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(9.dp)
-                                            .clip(CircleShape)
-                                            .background(swatch)
-                                    )
+                                Box(modifier = Modifier.padding(vertical = 10.dp), contentAlignment = Alignment.Center) {
                                     Text(
-                                        text = label,
-                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                        color = if (isSelected) CinemaAccent else Color.White.copy(alpha = 0.6f),
-                                        fontSize = 11.5.sp
+                                        text = "${sec}s",
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (isSelected) colors.onPrimaryContainer else colors.onSurface,
+                                        fontSize = 13.sp
                                     )
                                 }
                             }
@@ -701,406 +1205,1224 @@ fun SettingsScreen() {
                     }
                 }
 
-                // Background Style
-                Column {
-                    Text(
-                        text = "Background Box",
-                        fontWeight = FontWeight.SemiBold,
-                        color = Color.White.copy(alpha = 0.8f),
-                        fontSize = 13.sp
-                    )
-                    Spacer(modifier = Modifier.height(6.dp))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        listOf(
-                            "None" to UserPreferences.SUBTITLE_BG_NONE,
-                            "50% Black" to UserPreferences.SUBTITLE_BG_SEMI,
-                            "Solid Black" to UserPreferences.SUBTITLE_BG_SOLID
-                        ).forEach { (label, key) ->
-                            val isSelected = subtitleBgStyle == key
-                            Box(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(if (isSelected) CinemaAccent.copy(alpha = 0.25f) else Color(0x33141522))
-                                    .border(
-                                        width = if (isSelected) 1.5.dp else 1.dp,
-                                        color = if (isSelected) CinemaAccent else CinemaBorder,
-                                        shape = RoundedCornerShape(10.dp)
-                                    )
-                                    .clickable {
-                                        subtitleBgStyle = key
-                                        UserPreferences.setSubtitleBgStyle(context, key)
-                                    }
-                                    .padding(vertical = 8.dp),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(
-                                    text = label,
-                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                    color = if (isSelected) CinemaAccent else Color.White.copy(alpha = 0.6f),
-                                    fontSize = 11.5.sp
-                                )
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = colors.surfaceContainer,
+                    border = BorderStroke(1.dp, colors.outlineVariant)
+                ) {
+                    Column {
+                        SettingSwitchRow(
+                            title = "Auto-Skip Openings",
+                            subtitle = "Shows quick Skip Intro button during openings",
+                            checked = autoSkipIntro,
+                            onCheckedChange = {
+                                autoSkipIntro = it
+                                UserPreferences.setAutoSkipIntro(context, it)
+                            }
+                        )
+                        HorizontalDivider(color = colors.outlineVariant)
+                        SettingSwitchRow(
+                            title = "Auto-Play Next Episode",
+                            subtitle = "Automatically starts the next episode",
+                            checked = autoPlayNext,
+                            onCheckedChange = {
+                                autoPlayNext = it
+                                UserPreferences.setAutoPlayNext(context, it)
+                            }
+                        )
+                        HorizontalDivider(color = colors.outlineVariant)
+                        SettingSwitchRow(
+                            title = "Hardware Acceleration",
+                            subtitle = "Smooth GPU video decoding",
+                            checked = hardwareAccel,
+                            onCheckedChange = {
+                                hardwareAccel = it
+                                UserPreferences.setHardwareAcceleration(context, it)
+                            }
+                        )
+                        HorizontalDivider(color = colors.outlineVariant)
+                        SettingSwitchRow(
+                            title = "Auto Fullscreen Landscape",
+                            subtitle = "Starts episodes in fullscreen landscape (Netflix style) and exits to portrait",
+                            checked = playerAutoRotate,
+                            onCheckedChange = {
+                                playerAutoRotate = it
+                                UserPreferences.setPlayerAutoRotate(context, it)
+                            }
+                        )
+                        HorizontalDivider(color = colors.outlineVariant)
+                        SettingSwitchRow(
+                            title = "Spoiler-Free Seek & Thumbnails",
+                            subtitle = "Hides episode preview thumbnails for unwatched episodes",
+                            checked = spoilerFreeMode,
+                            onCheckedChange = {
+                                spoilerFreeMode = it
+                                UserPreferences.setSpoilerFreeMode(context, it)
+                            }
+                        )
+                    }
+                }
+
+                Text("Subtitle Preview & Style", fontWeight = FontWeight.Bold, color = colors.onSurface, fontSize = 14.sp)
+                SubtitlePreviewBox(
+                    fontSizeSp = subtitleFontSize,
+                    textColorKey = subtitleTextColor,
+                    bgStyleKey = subtitleBgStyle,
+                    edgeStyleKey = subtitleEdgeStyle
+                )
+
+                Text("Text Size", fontWeight = FontWeight.SemiBold, color = colors.onSurfaceVariant, fontSize = 12.5.sp)
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(
+                        "Small" to UserPreferences.SUBTITLE_SIZE_SMALL,
+                        "Medium" to UserPreferences.SUBTITLE_SIZE_MEDIUM,
+                        "Large" to UserPreferences.SUBTITLE_SIZE_LARGE,
+                        "XL" to UserPreferences.SUBTITLE_SIZE_XLARGE
+                    ).forEach { (label, sz) ->
+                        val isSelected = subtitleFontSize == sz
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = if (isSelected) colors.primaryContainer else colors.surfaceContainer,
+                            border = BorderStroke(1.dp, if (isSelected) colors.primary else colors.outlineVariant),
+                            modifier = Modifier
+                                .weight(1f)
+                                .clickable {
+                                    subtitleFontSize = sz
+                                    UserPreferences.setSubtitleFontSize(context, sz)
+                                }
+                        ) {
+                            Box(modifier = Modifier.padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
+                                Text(label, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = if (isSelected) colors.onPrimaryContainer else colors.onSurface)
                             }
                         }
                     }
                 }
 
-                // Edge Effect
-                Column {
-                    Text(
-                        text = "Edge Effect / Outline",
-                        fontWeight = FontWeight.SemiBold,
-                        color = Color.White.copy(alpha = 0.8f),
-                        fontSize = 13.sp
-                    )
-                    Spacer(modifier = Modifier.height(6.dp))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        listOf(
-                            "Outline" to UserPreferences.SUBTITLE_EDGE_OUTLINE,
-                            "Shadow" to UserPreferences.SUBTITLE_EDGE_SHADOW,
-                            "None" to UserPreferences.SUBTITLE_EDGE_NONE
-                        ).forEach { (label, key) ->
-                            val isSelected = subtitleEdgeStyle == key
-                            Box(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(if (isSelected) CinemaAccent.copy(alpha = 0.25f) else Color(0x33141522))
-                                    .border(
-                                        width = if (isSelected) 1.5.dp else 1.dp,
-                                        color = if (isSelected) CinemaAccent else CinemaBorder,
-                                        shape = RoundedCornerShape(10.dp)
-                                    )
-                                    .clickable {
-                                        subtitleEdgeStyle = key
-                                        UserPreferences.setSubtitleEdgeStyle(context, key)
-                                    }
-                                    .padding(vertical = 8.dp),
-                                contentAlignment = Alignment.Center
+                Text("Text Color", fontWeight = FontWeight.SemiBold, color = colors.onSurfaceVariant, fontSize = 12.5.sp)
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(
+                        Triple("White", UserPreferences.SUBTITLE_COLOR_WHITE, Color.White),
+                        Triple("Gold", UserPreferences.SUBTITLE_COLOR_YELLOW, Color(0xFFFFE600)),
+                        Triple("Cyan", UserPreferences.SUBTITLE_COLOR_CYAN, Color(0xFF00E5FF)),
+                        Triple("Green", UserPreferences.SUBTITLE_COLOR_GREEN, Color(0xFF10B981))
+                    ).forEach { (label, key, swatch) ->
+                        val isSelected = subtitleTextColor == key
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = if (isSelected) colors.primaryContainer else colors.surfaceContainer,
+                            border = BorderStroke(1.dp, if (isSelected) colors.primary else colors.outlineVariant),
+                            modifier = Modifier
+                                .weight(1f)
+                                .clickable {
+                                    subtitleTextColor = key
+                                    UserPreferences.setSubtitleTextColor(context, key)
+                                }
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(vertical = 8.dp),
+                                horizontalArrangement = Arrangement.Center,
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Text(
-                                    text = label,
-                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                    color = if (isSelected) CinemaAccent else Color.White.copy(alpha = 0.6f),
-                                    fontSize = 11.5.sp
-                                )
+                                Box(modifier = Modifier.size(9.dp).clip(CircleShape).background(swatch).border(0.5.dp, colors.outlineVariant, CircleShape))
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text(label, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = if (isSelected) colors.onPrimaryContainer else colors.onSurface)
+                            }
+                        }
+                    }
+                }
+
+                Text("Background & Edge", fontWeight = FontWeight.SemiBold, color = colors.onSurfaceVariant, fontSize = 12.5.sp)
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(
+                        "None" to UserPreferences.SUBTITLE_BG_NONE,
+                        "50%" to UserPreferences.SUBTITLE_BG_SEMI,
+                        "Solid" to UserPreferences.SUBTITLE_BG_SOLID
+                    ).forEach { (label, key) ->
+                        val isSelected = subtitleBgStyle == key
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = if (isSelected) colors.primaryContainer else colors.surfaceContainer,
+                            border = BorderStroke(1.dp, if (isSelected) colors.primary else colors.outlineVariant),
+                            modifier = Modifier
+                                .weight(1f)
+                                .clickable {
+                                    subtitleBgStyle = key
+                                    UserPreferences.setSubtitleBgStyle(context, key)
+                                }
+                        ) {
+                            Box(modifier = Modifier.padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
+                                Text(label, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = if (isSelected) colors.onPrimaryContainer else colors.onSurface)
+                            }
+                        }
+                    }
+                }
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(
+                        "Outline" to UserPreferences.SUBTITLE_EDGE_OUTLINE,
+                        "Shadow" to UserPreferences.SUBTITLE_EDGE_SHADOW,
+                        "Clean" to UserPreferences.SUBTITLE_EDGE_NONE
+                    ).forEach { (label, key) ->
+                        val isSelected = subtitleEdgeStyle == key
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = if (isSelected) colors.primaryContainer else colors.surfaceContainer,
+                            border = BorderStroke(1.dp, if (isSelected) colors.primary else colors.outlineVariant),
+                            modifier = Modifier
+                                .weight(1f)
+                                .clickable {
+                                    subtitleEdgeStyle = key
+                                    UserPreferences.setSubtitleEdgeStyle(context, key)
+                                }
+                        ) {
+                            Box(modifier = Modifier.padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
+                                Text(label, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = if (isSelected) colors.onPrimaryContainer else colors.onSurface)
                             }
                         }
                     }
                 }
             }
         }
+    }
 
-        // Section: Data & Storage
-        // Section: Network & Offline Storage
-        item {
-            Text(
-                text = "NETWORK & STORAGE",
-                fontSize = 12.sp,
-                fontWeight = FontWeight.Bold,
-                color = CinemaAccent,
-                modifier = Modifier.padding(top = 8.dp)
-            )
-        }
-
-        item {
+    // Sheet 3: Downloads & Storage
+    if (showStorageSheet) {
+        ModalBottomSheet(
+            onDismissRequest = { showStorageSheet = false },
+            containerColor = colors.surfaceContainerLow,
+            dragHandle = { BottomSheetDefaults.DragHandle(color = colors.onSurfaceVariant.copy(alpha = 0.4f)) }
+        ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(CinemaElevated)
-                    .border(1.dp, CinemaBorder, RoundedCornerShape(16.dp))
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 20.dp)
+                    .padding(bottom = 28.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-                // Download Location Card
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(16.dp)
+                Text("Downloads & Storage", fontSize = 18.sp, fontWeight = FontWeight.ExtraBold, color = colors.onSurface)
+
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = colors.surfaceContainer,
+                    border = BorderStroke(1.dp, colors.outlineVariant)
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.weight(1f, fill = false)
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(38.dp)
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(CinemaAccent.copy(alpha = 0.15f)),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Filled.Folder,
-                                    contentDescription = "Download Location",
-                                    tint = CinemaAccent,
-                                    modifier = Modifier.size(20.dp)
-                                )
-                            }
-                            Spacer(modifier = Modifier.width(12.dp))
-                            Column {
-                                Text(
-                                    text = "Episode Download Location",
-                                    fontWeight = FontWeight.Bold,
-                                    color = Color.White,
-                                    fontSize = 14.sp
-                                )
-                                Text(
-                                    text = when (downloadLocationType) {
-                                        UserPreferences.LOCATION_MOVIES -> "Movies Folder"
-                                        UserPreferences.LOCATION_DOWNLOADS -> "Downloads Folder"
-                                        UserPreferences.LOCATION_SD_CARD -> "SD Card Storage"
-                                        else -> "App Storage (Default)"
-                                    },
-                                    color = CinemaAccent,
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.SemiBold
-                                )
-                            }
-                        }
-
-                        OutlinedButton(
-                            onClick = { showLocationSheet = true },
-                            shape = RoundedCornerShape(8.dp),
-                            border = androidx.compose.foundation.BorderStroke(1.dp, CinemaAccent.copy(alpha = 0.7f)),
-                            colors = ButtonDefaults.outlinedButtonColors(contentColor = CinemaAccent),
-                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
-                            modifier = Modifier.height(30.dp)
-                        ) {
-                            Text("Change", fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(12.dp))
-
-                    // Path Display (Tap to copy)
-                    Surface(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable {
-                                val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                                val clip = ClipData.newPlainText("NovaStream Download Location", currentDownloadDir.absolutePath)
-                                clipboard.setPrimaryClip(clip)
-                                Toast.makeText(context, "Download path copied to clipboard!", Toast.LENGTH_SHORT).show()
-                            },
-                        shape = RoundedCornerShape(10.dp),
-                        color = Color(0x4408090E),
-                        border = androidx.compose.foundation.BorderStroke(1.dp, CinemaBorder)
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = "STORAGE PATH",
-                                    fontSize = 9.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = Color.White.copy(alpha = 0.4f),
-                                    letterSpacing = 0.5.sp
-                                )
-                                Spacer(modifier = Modifier.height(2.dp))
-                                Text(
-                                    text = currentDownloadDir.absolutePath,
-                                    color = Color.White.copy(alpha = 0.85f),
-                                    fontSize = 11.sp,
-                                    fontFamily = FontFamily.Monospace,
-                                    lineHeight = 15.sp,
-                                    maxLines = 2
-                                )
-                            }
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Box(
-                                modifier = Modifier
-                                    .size(30.dp)
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .background(CinemaAccent.copy(alpha = 0.15f)),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Filled.ContentCopy,
-                                    contentDescription = "Copy Path",
-                                    tint = CinemaAccent,
-                                    modifier = Modifier.size(15.dp)
-                                )
-                            }
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(10.dp))
-
-                    // Storage Space Stats
-                    if (totalSpace > 0) {
+                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text(
-                                text = "Device Storage",
-                                fontSize = 11.sp,
-                                color = Color.White.copy(alpha = 0.5f)
-                            )
-                            Text(
-                                text = "${UserPreferences.formatStorageSize(freeSpace)} free of ${UserPreferences.formatStorageSize(totalSpace)}",
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = Color.White.copy(alpha = 0.8f)
-                            )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("Save Folder", fontWeight = FontWeight.Bold, color = colors.onSurface, fontSize = 14.sp)
+                                Text(
+                                    text = when (downloadLocationType) {
+                                        UserPreferences.LOCATION_MOVIES -> "Movies Folder"
+                                        UserPreferences.LOCATION_DOWNLOADS -> "Downloads Folder"
+                                        UserPreferences.LOCATION_SD_CARD -> "SD Card"
+                                        else -> "App Storage (Default)"
+                                    },
+                                    color = colors.primary,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
+                            FilledTonalButton(
+                                onClick = { showLocationSheet = true },
+                                shape = RoundedCornerShape(99.dp)
+                            ) {
+                                Text("Change", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                            }
                         }
-                        Spacer(modifier = Modifier.height(6.dp))
-                        LinearProgressIndicator(
-                            progress = { usedPercent },
+
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = colors.surfaceContainerHigh,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(5.dp)
-                                .clip(RoundedCornerShape(3.dp)),
-                            color = if (usedPercent > 0.9f) Color(0xFFEF4444) else CinemaAccent,
-                            trackColor = Color.White.copy(alpha = 0.1f)
+                                .clickable {
+                                    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                    clipboard.setPrimaryClip(ClipData.newPlainText("NovaStream Path", currentDownloadDir.absolutePath))
+                                    Toast.makeText(context, "Path copied", Toast.LENGTH_SHORT).show()
+                                }
+                        ) {
+                            Text(
+                                text = currentDownloadDir.absolutePath,
+                                color = colors.onSurfaceVariant,
+                                fontSize = 11.sp,
+                                fontFamily = FontFamily.Monospace,
+                                modifier = Modifier.padding(10.dp)
+                            )
+                        }
+
+                        if (totalSpace > 0) {
+                            Text(
+                                text = "${UserPreferences.formatStorageSize(freeSpace)} free of ${UserPreferences.formatStorageSize(totalSpace)}",
+                                fontSize = 11.5.sp,
+                                color = colors.onSurfaceVariant
+                            )
+                            LinearProgressIndicator(
+                                progress = { usedPercent },
+                                modifier = Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(99.dp)),
+                                color = if (usedPercent > 0.9f) colors.error else colors.primary,
+                                trackColor = colors.surfaceContainerHighest
+                            )
+                        }
+                    }
+                }
+
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = colors.surfaceContainer,
+                    border = BorderStroke(1.dp, colors.outlineVariant)
+                ) {
+                    Column {
+                        SettingSwitchRow(
+                            title = "Download Over Wi-Fi Only",
+                            subtitle = "Saves mobile data by pausing downloads off Wi-Fi",
+                            checked = wifiOnlyDownloads,
+                            onCheckedChange = {
+                                wifiOnlyDownloads = it
+                                UserPreferences.setDownloadOverWifiOnly(context, it)
+                            }
+                        )
+                        HorizontalDivider(color = colors.outlineVariant)
+                        SettingSwitchRow(
+                            title = "Smart Downloads (Wi-Fi)",
+                            subtitle = "Auto-downloads next 2 unwatched episodes on Wi-Fi",
+                            checked = smartDownloadsEnabled,
+                            onCheckedChange = {
+                                smartDownloadsEnabled = it
+                                UserPreferences.setSmartDownloadsEnabled(context, it)
+                            }
+                        )
+                        HorizontalDivider(color = colors.outlineVariant)
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(
+                                text = "Auto-Delete Watched Downloads",
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 14.sp,
+                                color = colors.onSurface
+                            )
+                            Text(
+                                text = "Automatically removes completed files after watching",
+                                fontSize = 12.sp,
+                                color = colors.onSurfaceVariant
+                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                listOf(
+                                    UserPreferences.AUTO_DELETE_OFF to "Off",
+                                    UserPreferences.AUTO_DELETE_KEEP_LAST_1 to "Keep Last 1",
+                                    UserPreferences.AUTO_DELETE_AFTER_24H to "After 24h"
+                                ).forEach { (mode, label) ->
+                                    val selected = autoDeleteDownloadsMode == mode
+                                    FilterChip(
+                                        selected = selected,
+                                        onClick = {
+                                            autoDeleteDownloadsMode = mode
+                                            UserPreferences.setAutoDeleteDownloadsMode(context, mode)
+                                            if (mode != UserPreferences.AUTO_DELETE_OFF) {
+                                                EpisodeDownloadManager.cleanupWatchedDownloadsAsync(context)
+                                            }
+                                        },
+                                        label = { Text(label, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold) }
+                                    )
+                                }
+                            }
+                        }
+                        HorizontalDivider(color = colors.outlineVariant)
+                        SettingSwitchRow(
+                            title = "Low-RAM Device Optimization",
+                            subtitle = "Disables heavy blur effects and caps image memory cache",
+                            checked = lowRamMode,
+                            onCheckedChange = {
+                                lowRamMode = it
+                                UserPreferences.setLowRamMode(context, it)
+                            }
+                        )
+                        HorizontalDivider(color = colors.outlineVariant)
+                        SettingActionRow(
+                            icon = Icons.Filled.Delete,
+                            iconTint = colors.primary,
+                            title = "Clear Video & Image Cache",
+                            subtitle = "Frees temporary buffer and poster cache",
+                            onClick = {
+                                try {
+                                    coil.Coil.imageLoader(context).diskCache?.clear()
+                                    coil.Coil.imageLoader(context).memoryCache?.clear()
+                                    context.cacheDir.listFiles()?.forEach { it.deleteRecursively() }
+                                } catch (_: Exception) {}
+                                Toast.makeText(context, "Cache cleared", Toast.LENGTH_SHORT).show()
+                            }
+                        )
+                        HorizontalDivider(color = colors.outlineVariant)
+                        SettingActionRow(
+                            icon = Icons.Filled.Warning,
+                            iconTint = colors.error,
+                            title = "Reset Watch History & Library",
+                            subtitle = "Permanently erase local history, streaks, and watchlist",
+                            onClick = { showResetDialog = true }
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    // Sheet 4: Transfer Codes, Local Backups & Trackers
+    if (showBackupTrackersSheet) {
+        ModalBottomSheet(
+            onDismissRequest = { showBackupTrackersSheet = false },
+            containerColor = colors.surfaceContainerLow,
+            dragHandle = { BottomSheetDefaults.DragHandle(color = colors.onSurfaceVariant.copy(alpha = 0.4f)) }
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 20.dp)
+                    .padding(bottom = 28.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                Text("Backups & Trackers", fontSize = 18.sp, fontWeight = FontWeight.ExtraBold, color = colors.onSurface)
+
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = colors.surfaceContainer,
+                    border = BorderStroke(1.dp, colors.outlineVariant)
+                ) {
+                    Column {
+                        SettingActionRow(
+                            icon = Icons.Filled.ContentCopy,
+                            iconTint = colors.primary,
+                            title = "Copy NOVA2 Sync Code",
+                            subtitle = "Copy compressed backup string for another phone",
+                            onClick = {
+                                coroutineScope.launch {
+                                    BackupManager.encodeSyncCode(context).onSuccess { (code, sum) ->
+                                        val cb = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                        cb.setPrimaryClip(ClipData.newPlainText("NovaStream Sync Code", code))
+                                        Toast.makeText(context, "Copied NOVA2 code (${sum.libraryCount} anime · ${sum.historyCount} eps)", Toast.LENGTH_LONG).show()
+                                    }.onFailure { err ->
+                                        Toast.makeText(context, "Sync code failed: ${err.message}", Toast.LENGTH_LONG).show()
+                                    }
+                                }
+                            }
+                        )
+                        HorizontalDivider(color = colors.outlineVariant)
+                        SettingActionRow(
+                            icon = Icons.Filled.QrCode,
+                            iconTint = colors.primary,
+                            title = "Paste NOVA2 Sync Code",
+                            subtitle = "Restore from another device without signing in",
+                            onClick = {
+                                syncCodeInput = ""
+                                showSyncCodeImportDialog = true
+                            }
+                        )
+                        HorizontalDivider(color = colors.outlineVariant)
+                        SettingActionRow(
+                            icon = Icons.Filled.Upload,
+                            iconTint = colors.primary,
+                            title = "Export Backup File (.json)",
+                            subtitle = "Save a copy to your phone storage",
+                            onClick = { exportBackupLauncher.launch("novastream_backup_v2.json") }
+                        )
+                        HorizontalDivider(color = colors.outlineVariant)
+                        SettingActionRow(
+                            icon = Icons.Filled.Restore,
+                            iconTint = colors.primary,
+                            title = "Restore from File (.json)",
+                            subtitle = "Merge or replace data from a backup file",
+                            onClick = { showImportModeDialog = true }
                         )
                     }
                 }
 
-                HorizontalDivider(color = CinemaBorder)
-
-                SettingSwitchRow(
-                    title = "Download Over Wi-Fi Only",
-                    subtitle = "Block offline episode downloads on cellular data",
-                    checked = wifiOnlyDownloads,
-                    onCheckedChange = {
-                        wifiOnlyDownloads = it
-                        UserPreferences.setDownloadOverWifiOnly(context, it)
-                        Toast.makeText(
-                            context,
-                            if (it) "Downloads restricted to Wi-Fi" else "Downloads allowed on cellular data",
-                            Toast.LENGTH_SHORT
-                        ).show()
-                    }
-                )
-
-                HorizontalDivider(color = CinemaBorder)
-
-                SettingActionRow(
-                    icon = Icons.Filled.Delete,
-                    title = "Clear Video & Image Cache",
-                    subtitle = "Frees up temporary streaming buffer and image memory",
-                    onClick = {
-                        Toast.makeText(context, "Cache cleared successfully!", Toast.LENGTH_SHORT).show()
-                        try {
-                            coil.Coil.imageLoader(context).diskCache?.clear()
-                            coil.Coil.imageLoader(context).memoryCache?.clear()
-                            val cacheFiles = context.cacheDir.listFiles()
-                            cacheFiles?.forEach { it.deleteRecursively() }
-                            Toast.makeText(context, "Cache cleared successfully!", Toast.LENGTH_SHORT).show()
-                        } catch (_: Exception) {
-                            Toast.makeText(context, "Cache cleared!", Toast.LENGTH_SHORT).show()
-                        }
-                    }
-                )
-
-                HorizontalDivider(color = CinemaBorder)
-
-                SettingActionRow(
-                    icon = Icons.Filled.Warning,
-                    iconTint = Color(0xFFEF4444),
-                    title = "Reset Watch History & Library",
-                    subtitle = "Permanently wipes watch progress, streaks, and tracked anime",
-                    onClick = {
-                        showResetDialog = true
-                    }
-                )
-            }
-        }
-
-        // Section: Display & Battery
-        item {
-            Text(
-                text = "DISPLAY & BATTERY",
-                fontSize = 12.sp,
-                fontWeight = FontWeight.Bold,
-                color = CinemaAccent,
-                modifier = Modifier.padding(top = 8.dp)
-            )
-        }
-
-        item {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(CinemaElevated)
-                    .border(1.dp, CinemaBorder, RoundedCornerShape(16.dp))
-            ) {
-                SettingSwitchRow(
-                    title = "Pure Black OLED Mode",
-                    subtitle = "Saves battery on OLED screens with pitch black surfaces",
-                    checked = oledMode,
-                    onCheckedChange = {
-                        oledMode = it
-                        UserPreferences.setPureBlackOledMode(context, it)
-                    }
-                )
-            }
-        }
-
-        // Section: About
-        item {
-            Text(
-                text = "ABOUT",
-                fontSize = 12.sp,
-                fontWeight = FontWeight.Bold,
-                color = CinemaAccent,
-                modifier = Modifier.padding(top = 8.dp)
-            )
-        }
-
-        item {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(CinemaElevated)
-                    .border(1.dp, CinemaBorder, RoundedCornerShape(16.dp))
-                    .padding(16.dp)
-            ) {
-                Text("NovaStream Mobile", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = Color.White)
-                Spacer(modifier = Modifier.height(4.dp))
-                Text("Version 1.0.0 (Standalone Edition)", color = Color.White.copy(alpha = 0.5f), fontSize = 13.sp)
-                Spacer(modifier = Modifier.height(10.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Image(
-                        painter = painterResource(id = R.drawable.ic_novastream_logo),
-                        contentDescription = "NovaStream Logo",
-                        modifier = Modifier
-                            .size(46.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                    )
-                    Spacer(modifier = Modifier.width(14.dp))
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = colors.surfaceContainer,
+                    border = BorderStroke(1.dp, colors.outlineVariant)
+                ) {
                     Column {
-                        Text("NovaStream Mobile", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = Color.White)
-                        Spacer(modifier = Modifier.height(2.dp))
-                        Text("Version 1.0.0 (Standalone Edition)", color = Color.White.copy(alpha = 0.5f), fontSize = 12.sp)
+                        SettingActionRow(
+                            icon = Icons.Filled.Sync,
+                            iconTint = if (aniListUsername.isNotBlank()) colors.tertiary else colors.primary,
+                            title = "AniList Sync",
+                            subtitle = if (aniListUsername.isNotBlank()) "Connected: $aniListUsername" else "Link AniList account for watchlist sync",
+                            onClick = { showAniListDialog = true }
+                        )
+                        HorizontalDivider(color = colors.outlineVariant)
+                        SettingActionRow(
+                            icon = Icons.Filled.CloudDone,
+                            iconTint = if (malToken.isNotBlank()) colors.tertiary else colors.primary,
+                            title = "MyAnimeList (MAL) Sync",
+                            subtitle = if (malToken.isNotBlank()) "Connected: ${malUsername.ifBlank { "MAL" }}" else "Link MyAnimeList account",
+                            onClick = { showMalDialog = true }
+                        )
+                        HorizontalDivider(color = colors.outlineVariant)
+                        SettingSwitchRow(
+                            title = "Auto-Sync Episode Progress",
+                            subtitle = "Updates AniList / MAL automatically after watching",
+                            checked = autoSyncAniList,
+                            onCheckedChange = {
+                                autoSyncAniList = it
+                                UserPreferences.setAutoSyncAniList(context, it)
+                            }
+                        )
                     }
                 }
-                Spacer(modifier = Modifier.height(12.dp))
-                Text(
-                    "Native Android client ported from NovaStream PC. Built with Jetpack Compose, Room, and Media3 ExoPlayer. 100% on-device scraping and streaming.",
-                    color = Color.White.copy(alpha = 0.7f),
-                    fontSize = 12.sp,
-                    lineHeight = 18.sp
-                )
             }
         }
+    }
+
+    // Main Simplified Stitch Settings Scroll
+    LazyColumn(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(horizontal = 16.dp),
+        contentPadding = PaddingValues(top = 6.dp, bottom = 32.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp)
+    ) {
+        // 1. Account & Cloud Backup Hero Card
+        item {
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = colors.surfaceContainerLow,
+                border = BorderStroke(1.dp, if (authState.isSignedIn) colors.tertiary.copy(alpha = 0.6f) else colors.outlineVariant)
+            ) {
+                if (!authState.isSignedIn) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Box(
+                                modifier = Modifier
+                                    .size(44.dp)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(colors.primaryContainer),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(Icons.Filled.Person, contentDescription = null, tint = colors.onPrimaryContainer)
+                            }
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("Sign in with Google", color = colors.onSurface, fontWeight = FontWeight.Bold, fontSize = 15.5.sp)
+                                Text(
+                                    "Save your watchlist & history to Google Drive and join the leaderboard",
+                                    color = colors.onSurfaceVariant,
+                                    fontSize = 12.sp
+                                )
+                            }
+                        }
+
+                        Button(
+                            onClick = {
+                                isSigningIn = true
+                                googleSignInLauncher.launch(AuthManager.buildSignInIntent(context, requestDriveScope = true))
+                            },
+                            enabled = !isSigningIn,
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = colors.primary,
+                                contentColor = colors.onPrimary
+                            ),
+                            shape = RoundedCornerShape(99.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            if (isSigningIn) {
+                                CircularProgressIndicator(color = colors.onPrimary, strokeWidth = 2.dp, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text("Connecting...", fontWeight = FontWeight.Bold)
+                            } else {
+                                Text("Continue with Google", fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    }
+                } else {
+                    Column {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(16.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            if (!authState.photoUrl.isNullOrBlank()) {
+                                AsyncImage(
+                                    model = authState.photoUrl,
+                                    contentDescription = authState.displayName,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier
+                                        .size(44.dp)
+                                        .clip(CircleShape)
+                                )
+                            } else {
+                                Box(
+                                    modifier = Modifier
+                                        .size(44.dp)
+                                        .clip(CircleShape)
+                                        .background(colors.primaryContainer),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(Icons.Filled.Person, contentDescription = null, tint = colors.onPrimaryContainer)
+                                }
+                            }
+
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(authState.displayName, color = colors.onSurface, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                                Text(
+                                    text = if (lastCloudBackupTs > 0L) {
+                                        "Synced ${formatSyncTime(lastCloudBackupTs)}${if (lastCloudBackupSummary.isNotBlank()) " · $lastCloudBackupSummary" else ""}"
+                                    } else authState.email.ifBlank { "Google Drive Ready" },
+                                    color = if (lastCloudBackupTs > 0L) colors.tertiary else colors.onSurfaceVariant,
+                                    fontSize = 11.5.sp,
+                                    fontWeight = FontWeight.Medium
+                                )
+                            }
+
+                            IconButton(
+                                onClick = {
+                                    coroutineScope.launch {
+                                        AuthManager.signOut(context)
+                                        Toast.makeText(context, "Signed out", Toast.LENGTH_SHORT).show()
+                                    }
+                                }
+                            ) {
+                                Icon(Icons.AutoMirrored.Filled.Logout, contentDescription = "Sign Out", tint = colors.onSurfaceVariant)
+                            }
+                        }
+
+                        HorizontalDivider(color = colors.outlineVariant)
+
+                        SettingActionRow(
+                            icon = Icons.Filled.CloudUpload,
+                            iconTint = colors.primary,
+                            title = if (isCloudBusy) "Backing up to Drive..." else "Back Up Now to Google Drive",
+                            subtitle = "Saves library, history, XP & theme privately",
+                            onClick = { if (!isCloudBusy) runDriveBackup() }
+                        )
+
+                        HorizontalDivider(color = colors.outlineVariant)
+
+                        SettingActionRow(
+                            icon = Icons.Filled.CloudDownload,
+                            iconTint = colors.primary,
+                            title = "Restore from Google Drive",
+                            subtitle = "Pull saved Watchlist & History onto this phone",
+                            onClick = { if (!isCloudBusy) showDriveRestoreDialog = true }
+                        )
+
+                        HorizontalDivider(color = colors.outlineVariant)
+
+                        SettingSwitchRow(
+                            title = "Auto-Backup",
+                            subtitle = "Quietly backs up when closing the app",
+                            checked = autoCloudBackup,
+                            onCheckedChange = {
+                                autoCloudBackup = it
+                                UserPreferences.setAutoCloudBackupEnabled(context, it)
+                            }
+                        )
+
+                        HorizontalDivider(color = colors.outlineVariant)
+
+                        SettingSwitchRow(
+                            title = "Show Me on Leaderboard",
+                            subtitle = "Share rank & stats for community Compare",
+                            checked = shareLeaderboard,
+                            onCheckedChange = { enabled ->
+                                shareLeaderboard = enabled
+                                UserPreferences.setShareStatsLeaderboard(context, enabled)
+                                if (!enabled) {
+                                    coroutineScope.launch {
+                                        StatsLeaderboardManager.removeCurrentUserFromLeaderboard(context)
+                                        Toast.makeText(context, "Hidden from public leaderboard", Toast.LENGTH_SHORT).show()
+                                    }
+                                }
+                            }
+                        )
+                    }
+                }
+            }
+        }
+
+        // 2. Theme & Appearance Picker (All Stitch Palettes)
+        item {
+            Text(
+                text = "THEME & APPEARANCE",
+                fontSize = 11.5.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 0.6.sp,
+                color = colors.primary
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = colors.surfaceContainerLow,
+                border = BorderStroke(1.dp, colors.outlineVariant)
+            ) {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Icon(Icons.Filled.Palette, contentDescription = null, tint = colors.primary, modifier = Modifier.size(18.dp))
+                        Text("Color Theme", fontWeight = FontWeight.Bold, color = colors.onSurface, fontSize = 14.5.sp)
+                    }
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        NovaThemePreset.entries.forEach { preset ->
+                            val selected = preset == NovaThemeState.preset
+                            Surface(
+                                shape = RoundedCornerShape(14.dp),
+                                color = if (selected) colors.primaryContainer.copy(alpha = 0.25f) else colors.surfaceContainer,
+                                border = BorderStroke(if (selected) 1.5.dp else 1.dp, if (selected) colors.primary else colors.outlineVariant),
+                                modifier = Modifier
+                                    .width(136.dp)
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .clickable { NovaThemeState.selectPreset(context, preset) }
+                            ) {
+                                Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                            Box(modifier = Modifier.size(14.dp).clip(CircleShape).background(preset.swatchSurface).border(1.dp, colors.outlineVariant, CircleShape))
+                                            Box(modifier = Modifier.size(14.dp).clip(CircleShape).background(preset.swatchPrimary))
+                                            Box(modifier = Modifier.size(14.dp).clip(CircleShape).background(preset.swatchSecondary))
+                                        }
+                                        if (selected) {
+                                            Icon(Icons.Filled.Check, contentDescription = null, tint = colors.primary, modifier = Modifier.size(15.dp))
+                                        }
+                                    }
+                                    Text(
+                                        text = preset.displayName,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = colors.onSurface,
+                                        maxLines = 1
+                                    )
+                                    Text(
+                                        text = if (preset.isLight) "Light" else "Dark",
+                                        fontSize = 10.5.sp,
+                                        color = colors.onSurfaceVariant
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    if (!NovaThemeState.preset.isLight) {
+                        HorizontalDivider(color = colors.outlineVariant)
+                        SettingSwitchRow(
+                            title = "Pure Black OLED Mode",
+                            subtitle = "True #000000 background for AMOLED battery savings",
+                            checked = oledMode,
+                            onCheckedChange = {
+                                oledMode = it
+                                NovaThemeState.setOled(context, it)
+                            }
+                        )
+                    }
+                }
+            }
+        }
+
+        // 3. Playback & Subtitles Grouped Card
+        item {
+            Text(
+                text = "PLAYBACK & QUALITY",
+                fontSize = 11.5.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 0.6.sp,
+                color = colors.primary
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = colors.surfaceContainerLow,
+                border = BorderStroke(1.dp, colors.outlineVariant)
+            ) {
+                Column {
+                    SettingChevronRow(
+                        icon = Icons.Filled.PlayArrow,
+                        title = "Audio & Video Quality",
+                        subtitle = "Language track and default stream resolution",
+                        badgeText = "${if (preferredAudio == UserPreferences.AUDIO_DUB) "Dub" else "Sub"} · ${selectedQuality.uppercase()}",
+                        onClick = { showAudioQualitySheet = true }
+                    )
+                    HorizontalDivider(color = colors.outlineVariant)
+                    SettingChevronRow(
+                        icon = Icons.Filled.Subtitles,
+                        title = "Player Controls & Subtitles",
+                        subtitle = "Seek jump (${seekDuration}s), Auto-Skip, subtitle styling",
+                        badgeText = if (autoSkipIntro) "Auto-Skip" else "Custom",
+                        onClick = { showPlayerSubtitlesSheet = true }
+                    )
+                }
+            }
+        }
+
+        // 4. Storage, Backups & Trackers Grouped Card
+        item {
+            Text(
+                text = "STORAGE & INTEGRATIONS",
+                fontSize = 11.5.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 0.6.sp,
+                color = colors.primary
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = colors.surfaceContainerLow,
+                border = BorderStroke(1.dp, colors.outlineVariant)
+            ) {
+                Column {
+                    val folderLabel = when (downloadLocationType) {
+                        UserPreferences.LOCATION_MOVIES -> "Movies"
+                        UserPreferences.LOCATION_DOWNLOADS -> "Downloads"
+                        UserPreferences.LOCATION_SD_CARD -> "SD Card"
+                        else -> "App Storage"
+                    }
+                    SettingChevronRow(
+                        icon = Icons.Filled.Folder,
+                        title = "Downloads & Storage",
+                        subtitle = "Save folder ($folderLabel), Wi-Fi rule & cache",
+                        badgeText = UserPreferences.formatStorageSize(freeSpace) + " free",
+                        onClick = { showStorageSheet = true }
+                    )
+                    HorizontalDivider(color = colors.outlineVariant)
+                    val trackerLabel = when {
+                        aniListUsername.isNotBlank() && malToken.isNotBlank() -> "AL + MAL"
+                        aniListUsername.isNotBlank() -> "AniList"
+                        malToken.isNotBlank() -> "MAL"
+                        else -> "Transfer"
+                    }
+                    SettingChevronRow(
+                        icon = Icons.Filled.Tune,
+                        title = "Backups, NOVA2 Codes & Trackers",
+                        subtitle = "JSON export/import, AniList & MyAnimeList sync",
+                        badgeText = trackerLabel,
+                        onClick = { showBackupTrackersSheet = true }
+                    )
+                }
+            }
+        }
+
+        // 5. About & App Updates Card
+        item {
+            Text(
+                text = "UPDATES & ABOUT",
+                fontSize = 11.5.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 0.6.sp,
+                color = colors.primary
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = colors.surfaceContainerLow,
+                border = BorderStroke(1.dp, colors.outlineVariant)
+            ) {
+                Column {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(16.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Image(
+                            painter = painterResource(id = R.drawable.ic_novastream_logo),
+                            contentDescription = "NovaStream Logo",
+                            modifier = Modifier.size(42.dp).clip(RoundedCornerShape(10.dp))
+                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text(
+                                    text = if (BuildConfig.IS_BETA) "NovaStream Beta" else "NovaStream Mobile",
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 15.sp,
+                                    color = colors.onSurface
+                                )
+                                if (BuildConfig.IS_BETA) {
+                                    Surface(shape = RoundedCornerShape(6.dp), color = colors.secondaryContainer) {
+                                        Text(
+                                            text = "BETA",
+                                            color = colors.onSecondaryContainer,
+                                            fontSize = 9.5.sp,
+                                            fontWeight = FontWeight.ExtraBold,
+                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                        )
+                                    }
+                                }
+                            }
+                            Text(
+                                text = "Version v${BuildConfig.VERSION_NAME}",
+                                color = colors.onSurfaceVariant,
+                                fontSize = 12.sp
+                            )
+                        }
+                        FilledTonalButton(
+                            onClick = { showWhatsNewSheet = true },
+                            shape = RoundedCornerShape(99.dp),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)
+                        ) {
+                            Text("Changelog", fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+
+                    HorizontalDivider(color = colors.outlineVariant)
+
+                    SettingActionRow(
+                        icon = Icons.Filled.SystemUpdate,
+                        iconTint = colors.primary,
+                        title = if (isCheckingUpdate) "Checking for Updates..." else "Check for App Updates",
+                        subtitle = "Official GitHub Releases (${BuildConfig.GITHUB_RELEASE_REPO.substringAfter('/')})",
+                        onClick = {
+                            if (!isCheckingUpdate) {
+                                isCheckingUpdate = true
+                                coroutineScope.launch {
+                                    val res = com.example.novastreammobile.data.sync.AppUpdateManager.checkForUpdate(
+                                        context = context,
+                                        ignoreSkipped = true
+                                    )
+                                    isCheckingUpdate = false
+                                    res.onSuccess { info ->
+                                        if (info != null) {
+                                            settingsUpdateInfo = info
+                                        } else {
+                                            Toast.makeText(
+                                                context,
+                                                "You're on the latest version (v${BuildConfig.VERSION_NAME})",
+                                                Toast.LENGTH_SHORT
+                                            ).show()
+                                        }
+                                    }.onFailure { err ->
+                                        Toast.makeText(context, "Update check failed: ${err.message}", Toast.LENGTH_SHORT).show()
+                                    }
+                                }
+                            }
+                        }
+                    )
+
+                    HorizontalDivider(color = colors.outlineVariant)
+
+                    // #456: Report Bug to Discord
+                    SettingActionRow(
+                        icon = Icons.Filled.BugReport,
+                        iconTint = Color(0xFF5865F2),
+                        title = "Report Bug to Discord",
+                        subtitle = "Pre-fills version, Android OS, device model & error log",
+                        onClick = { showBugReportSheet = true }
+                    )
+
+                    HorizontalDivider(color = colors.outlineVariant)
+
+                    // #482: Direct Discord Support Launcher
+                    SettingActionRow(
+                        icon = Icons.Filled.Forum,
+                        iconTint = Color(0xFF5865F2),
+                        title = "Discord Community & #support-help",
+                        subtitle = "Open Discord for quick troubleshooting and feature ideas",
+                        onClick = {
+                            if (!AppDiagnosticsLog.launchDiscord(context)) {
+                                Toast.makeText(context, "Could not open Discord on this device", Toast.LENGTH_SHORT).show()
+                            }
+                        }
+                    )
+                }
+            }
+        }
+
+        // 6. Quiet, unobtrusive Creator Dedication Footer Card at very bottom of Settings
+        item {
+            Spacer(modifier = Modifier.height(6.dp))
+            Surface(
+                shape = RoundedCornerShape(18.dp),
+                color = Color.Transparent,
+                border = BorderStroke(1.dp, colors.primary.copy(alpha = 0.28f)),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(18.dp))
+                    .clickable { showCreatorNoteDialog = true }
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(
+                            Brush.linearGradient(
+                                colors = listOf(
+                                    colors.primaryContainer.copy(alpha = 0.35f),
+                                    colors.surfaceContainerLow,
+                                    colors.tertiaryContainer.copy(alpha = 0.25f)
+                                )
+                            )
+                        )
+                        .padding(horizontal = 18.dp, vertical = 16.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(14.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(40.dp)
+                                .clip(CircleShape)
+                                .background(colors.primary.copy(alpha = 0.14f)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Favorite,
+                                contentDescription = "Built with care",
+                                tint = colors.primary,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(3.dp)
+                        ) {
+                            Text(
+                                text = "Built by Me, For You",
+                                fontWeight = FontWeight.ExtraBold,
+                                fontSize = 14.sp,
+                                color = colors.onSurface
+                            )
+                            Text(
+                                text = "Crafted without ads, paywalls, or noise — made by an anime fan so every episode feels yours. Tap to read a note.",
+                                fontSize = 11.5.sp,
+                                lineHeight = 16.sp,
+                                color = colors.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (showCreatorNoteDialog) {
+        AlertDialog(
+            onDismissRequest = { showCreatorNoteDialog = false },
+            containerColor = colors.surfaceContainerLow,
+            titleContentColor = colors.onSurface,
+            textContentColor = colors.onSurfaceVariant,
+            icon = {
+                Box(
+                    modifier = Modifier
+                        .size(46.dp)
+                        .clip(CircleShape)
+                        .background(colors.primaryContainer),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Favorite,
+                        contentDescription = null,
+                        tint = colors.primary,
+                        modifier = Modifier.size(22.dp)
+                    )
+                }
+            },
+            title = {
+                Text(
+                    text = "Built by Me, For You",
+                    fontWeight = FontWeight.ExtraBold,
+                    fontSize = 18.sp
+                )
+            },
+            text = {
+                Text(
+                    text = "Hey there!\n\nNovaStream was built by me for you — because watching anime should feel calm, fast, ad-free, and genuinely joyful.\n\nNo popups getting in your way, no paywalls, just clean design, smooth playback, offline downloads, and thoughtful shortcuts whenever you need them.\n\nEnjoy every episode!\n— Zaid (Whitedevil964)",
+                    fontSize = 13.sp,
+                    lineHeight = 19.sp
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = { showCreatorNoteDialog = false },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = colors.primary,
+                        contentColor = colors.onPrimary
+                    ),
+                    shape = RoundedCornerShape(99.dp)
+                ) {
+                    Text("Keep Watching", fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = {
+                        showCreatorNoteDialog = false
+                        AppDiagnosticsLog.launchDiscord(context)
+                    }
+                ) {
+                    Text("Say Hi on Discord", color = colors.primary, fontWeight = FontWeight.SemiBold)
+                }
+            }
+        )
+    }
+
+    // #456: Report Bug to Discord Bottom Sheet
+    if (showBugReportSheet) {
+        val prefilledReport = remember(bugReportNotes, showBugReportSheet) {
+            AppDiagnosticsLog.buildCurrentDeviceBugReport(bugReportNotes)
+        }
+        ModalBottomSheet(
+            onDismissRequest = { showBugReportSheet = false },
+            containerColor = colors.surfaceContainerLow,
+            dragHandle = { BottomSheetDefaults.DragHandle(color = colors.onSurfaceVariant.copy(alpha = 0.4f)) }
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 20.dp)
+                    .padding(bottom = 28.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.BugReport,
+                        contentDescription = null,
+                        tint = Color(0xFF5865F2),
+                        modifier = Modifier.size(22.dp)
+                    )
+                    Text(
+                        text = "Report Bug to Discord",
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = colors.onSurface
+                    )
+                }
+                Text(
+                    text = "Includes app version, Android OS, device model, active theme, and recent session logs.",
+                    fontSize = 12.sp,
+                    color = colors.onSurfaceVariant
+                )
+                OutlinedTextField(
+                    value = bugReportNotes,
+                    onValueChange = { bugReportNotes = it },
+                    label = { Text("What went wrong? (optional)") },
+                    placeholder = { Text("e.g., Subtitles missing on Ep 5...") },
+                    minLines = 2,
+                    maxLines = 4,
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(12.dp)
+                )
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = colors.surfaceContainer,
+                    border = BorderStroke(1.dp, colors.outlineVariant),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = prefilledReport,
+                        fontSize = 11.sp,
+                        fontFamily = FontFamily.Monospace,
+                        color = colors.onSurfaceVariant,
+                        lineHeight = 16.sp,
+                        modifier = Modifier.padding(12.dp)
+                    )
+                }
+                Button(
+                    onClick = {
+                        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                        cm.setPrimaryClip(ClipData.newPlainText("NovaStream Bug Report", prefilledReport))
+                        Toast.makeText(context, "Bug report copied! Paste in Discord #support-help", Toast.LENGTH_LONG).show()
+                        AppDiagnosticsLog.launchDiscord(context)
+                        showBugReportSheet = false
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(12.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF5865F2))
+                ) {
+                    Icon(Icons.Filled.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp), tint = Color.White)
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("Copy Report & Open Discord", fontWeight = FontWeight.Bold, color = Color.White)
+                }
+                OutlinedButton(
+                    onClick = {
+                        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                        cm.setPrimaryClip(ClipData.newPlainText("NovaStream Bug Report", prefilledReport))
+                        Toast.makeText(context, "Bug report copied to clipboard", Toast.LENGTH_SHORT).show()
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(12.dp)
+                ) {
+                    Text("Copy Report Only", color = colors.onSurface, fontWeight = FontWeight.SemiBold)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun SettingChevronRow(
+    icon: ImageVector,
+    title: String,
+    subtitle: String,
+    badgeText: String,
+    onClick: () -> Unit
+) {
+    val colors = NovaTheme.colors
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(16.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            modifier = Modifier
+                .size(36.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .background(colors.primaryContainer),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(icon, contentDescription = null, tint = colors.onPrimaryContainer, modifier = Modifier.size(19.dp))
+        }
+        Spacer(modifier = Modifier.width(12.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(title, fontWeight = FontWeight.Bold, color = colors.onSurface, fontSize = 14.sp)
+            Text(subtitle, color = colors.onSurfaceVariant, fontSize = 11.5.sp)
+        }
+        Spacer(modifier = Modifier.width(8.dp))
+        Surface(
+            shape = RoundedCornerShape(99.dp),
+            color = colors.surfaceContainerHigh
+        ) {
+            Text(
+                text = badgeText,
+                color = colors.primary,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+            )
+        }
+        Spacer(modifier = Modifier.width(4.dp))
+        Icon(
+            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+            contentDescription = null,
+            tint = colors.onSurfaceVariant,
+            modifier = Modifier.size(18.dp)
+        )
     }
 }
 
@@ -1114,69 +2436,44 @@ fun AudioOptionCard(
     isSelected: Boolean,
     onClick: () -> Unit
 ) {
-    Box(
-        modifier = modifier
-            .clip(RoundedCornerShape(12.dp))
-            .background(if (isSelected) CinemaAccent.copy(alpha = 0.18f) else Color(0x33141522))
-            .border(
-                width = if (isSelected) 1.5.dp else 1.dp,
-                color = if (isSelected) CinemaAccent else CinemaBorder,
-                shape = RoundedCornerShape(12.dp)
-            )
-            .bounceClick(onClick = onClick)
-            .padding(12.dp)
+    val colors = NovaTheme.colors
+    Surface(
+        modifier = modifier.bounceClick(onClick = onClick),
+        shape = RoundedCornerShape(12.dp),
+        color = if (isSelected) colors.primaryContainer else colors.surfaceContainer,
+        border = BorderStroke(if (isSelected) 1.5.dp else 1.dp, if (isSelected) colors.primary else colors.outlineVariant)
     ) {
-        Column {
+        Column(modifier = Modifier.padding(12.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(text = emoji, fontSize = 20.sp)
-                if (isSelected) {
-                    Box(
-                        modifier = Modifier
-                            .background(CinemaAccent, RoundedCornerShape(4.dp))
-                            .padding(horizontal = 6.dp, vertical = 2.dp)
-                    ) {
-                        Text(
-                            text = "ACTIVE",
-                            color = Color.White,
-                            fontSize = 9.sp,
-                            fontWeight = FontWeight.ExtraBold,
-                            letterSpacing = 0.5.sp,
-                            maxLines = 1,
-                            softWrap = false
-                        )
-                    }
-                } else {
-                    Box(
-                        modifier = Modifier
-                            .background(Color.White.copy(alpha = 0.08f), RoundedCornerShape(4.dp))
-                            .padding(horizontal = 6.dp, vertical = 2.dp)
-                    ) {
-                        Text(
-                            text = badge,
-                            color = Color.White.copy(alpha = 0.4f),
-                            fontSize = 8.sp,
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 1,
-                            softWrap = false
-                        )
-                    }
+                Surface(
+                    shape = RoundedCornerShape(99.dp),
+                    color = if (isSelected) colors.primary else colors.surfaceContainerHigh
+                ) {
+                    Text(
+                        text = if (isSelected) "ACTIVE" else badge,
+                        color = if (isSelected) colors.onPrimary else colors.onSurfaceVariant,
+                        fontSize = 9.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                    )
                 }
             }
             Spacer(modifier = Modifier.height(8.dp))
             Text(
                 text = title,
                 fontWeight = FontWeight.Bold,
-                color = if (isSelected) Color.White else Color.White.copy(alpha = 0.8f),
+                color = if (isSelected) colors.onPrimaryContainer else colors.onSurface,
                 fontSize = 13.sp
             )
             Spacer(modifier = Modifier.height(4.dp))
             Text(
                 text = subtitle,
-                color = if (isSelected) Color.White.copy(alpha = 0.7f) else Color.White.copy(alpha = 0.4f),
+                color = if (isSelected) colors.onPrimaryContainer.copy(alpha = 0.85f) else colors.onSurfaceVariant,
                 fontSize = 11.sp,
                 lineHeight = 14.sp
             )
@@ -1192,19 +2489,14 @@ fun QualityCard(
     isSelected: Boolean,
     onClick: () -> Unit
 ) {
-    Box(
-        modifier = modifier
-            .clip(RoundedCornerShape(12.dp))
-            .background(if (isSelected) CinemaAccent.copy(alpha = 0.18f) else Color(0x33141522))
-            .border(
-                width = if (isSelected) 1.5.dp else 1.dp,
-                color = if (isSelected) CinemaAccent else CinemaBorder,
-                shape = RoundedCornerShape(12.dp)
-            )
-            .bounceClick(onClick = onClick)
-            .padding(12.dp)
+    val colors = NovaTheme.colors
+    Surface(
+        modifier = modifier.bounceClick(onClick = onClick),
+        shape = RoundedCornerShape(12.dp),
+        color = if (isSelected) colors.primaryContainer else colors.surfaceContainer,
+        border = BorderStroke(if (isSelected) 1.5.dp else 1.dp, if (isSelected) colors.primary else colors.outlineVariant)
     ) {
-        Column {
+        Column(modifier = Modifier.padding(12.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -1213,32 +2505,18 @@ fun QualityCard(
                 Text(
                     text = label,
                     fontWeight = FontWeight.Bold,
-                    color = if (isSelected) Color.White else Color.White.copy(alpha = 0.85f),
+                    color = if (isSelected) colors.onPrimaryContainer else colors.onSurface,
                     fontSize = 12.5.sp,
                     modifier = Modifier.weight(1f, fill = false)
                 )
                 if (isSelected) {
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Box(
-                        modifier = Modifier
-                            .background(CinemaAccent, RoundedCornerShape(4.dp))
-                            .padding(horizontal = 6.dp, vertical = 2.dp)
-                    ) {
-                        Text(
-                            text = "ACTIVE",
-                            color = Color.White,
-                            fontSize = 8.sp,
-                            fontWeight = FontWeight.ExtraBold,
-                            maxLines = 1,
-                            softWrap = false
-                        )
-                    }
+                    Icon(Icons.Filled.Check, contentDescription = null, tint = colors.onPrimaryContainer, modifier = Modifier.size(16.dp))
                 }
             }
             Spacer(modifier = Modifier.height(3.dp))
             Text(
                 text = desc,
-                color = if (isSelected) Color.White.copy(alpha = 0.7f) else Color.White.copy(alpha = 0.4f),
+                color = if (isSelected) colors.onPrimaryContainer.copy(alpha = 0.85f) else colors.onSurfaceVariant,
                 fontSize = 11.sp,
                 lineHeight = 14.sp
             )
@@ -1253,6 +2531,7 @@ fun SettingSwitchRow(
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit
 ) {
+    val colors = NovaTheme.colors
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -1261,16 +2540,13 @@ fun SettingSwitchRow(
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
         Column(modifier = Modifier.weight(1f)) {
-            Text(title, fontWeight = FontWeight.Bold, color = Color.White, fontSize = 14.sp)
-            Text(subtitle, color = Color.White.copy(alpha = 0.5f), fontSize = 12.sp)
+            Text(title, fontWeight = FontWeight.Bold, color = colors.onSurface, fontSize = 14.sp)
+            Text(subtitle, color = colors.onSurfaceVariant, fontSize = 12.sp)
         }
+        Spacer(modifier = Modifier.width(8.dp))
         Switch(
             checked = checked,
-            onCheckedChange = onCheckedChange,
-            colors = SwitchDefaults.colors(
-                checkedThumbColor = Color.White,
-                checkedTrackColor = CinemaAccent
-            )
+            onCheckedChange = onCheckedChange
         )
     }
 }
@@ -1278,11 +2554,12 @@ fun SettingSwitchRow(
 @Composable
 fun SettingActionRow(
     icon: ImageVector,
-    iconTint: Color = CinemaAccent,
+    iconTint: Color? = null,
     title: String,
     subtitle: String,
     onClick: () -> Unit
 ) {
+    val colors = NovaTheme.colors
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -1290,12 +2567,11 @@ fun SettingActionRow(
             .padding(16.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Icon(icon, contentDescription = null, tint = CinemaAccent)
-        Icon(icon, contentDescription = null, tint = iconTint)
+        Icon(icon, contentDescription = null, tint = iconTint ?: colors.primary)
         Spacer(modifier = Modifier.width(14.dp))
         Column {
-            Text(title, fontWeight = FontWeight.Bold, color = Color.White, fontSize = 14.sp)
-            Text(subtitle, color = Color.White.copy(alpha = 0.5f), fontSize = 12.sp)
+            Text(title, fontWeight = FontWeight.Bold, color = colors.onSurface, fontSize = 14.sp)
+            Text(subtitle, color = colors.onSurfaceVariant, fontSize = 12.sp)
         }
     }
 }
@@ -1309,16 +2585,14 @@ fun DownloadLocationOptionCard(
     isSelected: Boolean,
     onClick: () -> Unit
 ) {
+    val colors = NovaTheme.colors
     Surface(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick),
         shape = RoundedCornerShape(14.dp),
-        color = if (isSelected) CinemaAccent.copy(alpha = 0.15f) else Color(0x33141522),
-        border = androidx.compose.foundation.BorderStroke(
-            width = if (isSelected) 1.5.dp else 1.dp,
-            color = if (isSelected) CinemaAccent else CinemaBorder
-        )
+        color = if (isSelected) colors.primaryContainer else colors.surfaceContainer,
+        border = BorderStroke(if (isSelected) 1.5.dp else 1.dp, if (isSelected) colors.primary else colors.outlineVariant)
     ) {
         Row(
             modifier = Modifier.padding(14.dp),
@@ -1328,55 +2602,35 @@ fun DownloadLocationOptionCard(
                 modifier = Modifier
                     .size(40.dp)
                     .clip(RoundedCornerShape(10.dp))
-                    .background(if (isSelected) CinemaAccent.copy(alpha = 0.25f) else Color.White.copy(alpha = 0.06f)),
+                    .background(if (isSelected) colors.primary else colors.surfaceContainerHigh),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
                     imageVector = icon,
                     contentDescription = null,
-                    tint = if (isSelected) CinemaAccent else Color.White.copy(alpha = 0.7f),
-                    modifier = Modifier.size(22.dp)
+                    tint = if (isSelected) colors.onPrimary else colors.onSurfaceVariant,
+                    modifier = Modifier.size(20.dp)
                 )
             }
             Spacer(modifier = Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = title,
-                        fontWeight = FontWeight.Bold,
-                        color = Color.White,
-                        fontSize = 13.sp
-                    )
-                    if (isSelected) {
-                        Box(
-                            modifier = Modifier
-                                .background(CinemaAccent, RoundedCornerShape(4.dp))
-                                .padding(horizontal = 6.dp, vertical = 2.dp)
-                        ) {
-                            Text(
-                                text = "ACTIVE",
-                                color = Color.White,
-                                fontSize = 8.sp,
-                                fontWeight = FontWeight.ExtraBold
-                            )
-                        }
-                    }
-                }
+                Text(
+                    text = title,
+                    fontWeight = FontWeight.Bold,
+                    color = if (isSelected) colors.onPrimaryContainer else colors.onSurface,
+                    fontSize = 13.5.sp
+                )
                 Spacer(modifier = Modifier.height(2.dp))
                 Text(
                     text = subtitle,
-                    color = Color.White.copy(alpha = 0.5f),
+                    color = if (isSelected) colors.onPrimaryContainer.copy(alpha = 0.85f) else colors.onSurfaceVariant,
                     fontSize = 11.sp,
                     lineHeight = 15.sp
                 )
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(
                     text = path,
-                    color = if (isSelected) CinemaAccent else Color.White.copy(alpha = 0.35f),
+                    color = if (isSelected) colors.onPrimaryContainer else colors.onSurfaceVariant,
                     fontSize = 10.sp,
                     fontFamily = FontFamily.Monospace,
                     maxLines = 1
@@ -1385,4 +2639,3 @@ fun DownloadLocationOptionCard(
         }
     }
 }
-
