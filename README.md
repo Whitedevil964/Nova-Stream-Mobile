@@ -1,13 +1,13 @@
-<div align="center">
+﻿<div align="center">
 
 <img src="./assets/logo.png" alt="NovaStream Logo" width="110" />
 
-# NovaStream Mobile (`v2.5.0`)
+# NovaStream Mobile (`v2.5.1`)
 
 **Ad-free Android anime streaming, offline downloads, Hindi Dub, NovaStream Wrapped & real-time cloud-synced watchlist app.**  
 *Built by Zaid (`Whitedevil964`) — free forever, zero paywalls, zero ads.*
 
-[![Version](https://img.shields.io/badge/Version-v2.5.0-E11D48?style=for-the-badge)](https://github.com/Whitedevil964/Nova-Stream-Mobile/releases/tag/v2.5.0)
+[![Version](https://img.shields.io/badge/Version-v2.5.1-E11D48?style=for-the-badge)](https://github.com/Whitedevil964/Nova-Stream-Mobile/releases/tag/v2.5.1)
 [![Android](https://img.shields.io/badge/Android-7.0%2B%20(API%2024%2B)-10B981?style=for-the-badge&logo=android&logoColor=white)](https://github.com/Whitedevil964/Nova-Stream-Mobile/releases/latest)
 [![Website](https://img.shields.io/badge/Website-nova--stream.app-6D28D9?style=for-the-badge)](https://www.nova-stream.app)
 [![Discord](https://img.shields.io/badge/Discord-Join%20Community-5865F2?style=for-the-badge&logo=discord&logoColor=white)](https://discord.gg/jQ2xYVj77r)
@@ -28,7 +28,15 @@
 
 ---
 
-## What's New in `v2.5.0`
+## What's New in `v2.5.1`
+
+### ✨ Polished In-App Updater & Onboarding Flow
+- **Clean Release Notes Formatter:** Update dialog now parses GitHub Markdown (`##`, `**`, `` ` ``, `[label](url)`) into styled section headings, `NEW` badge, and bold bullet items.
+- **No More Overlapping Modals:** Update prompts wait cleanly until first-launch / update onboarding finishes.
+
+---
+
+## Highlights (`v2.5.0`)
 
 ### 1. Signature Torii Emblem & Full-Screen Poster Collage Onboarding
 - **Refreshed Identity:** Updated launcher icon, One UI monochrome silhouette icon, splash screen, and in-app navigation emblem.
@@ -53,4 +61,5 @@
 
 ## Download
 
-Grab the latest standalone APK from the **[Releases page](https://github.com/Whitedevil964/Nova-Stream-Mobile/releases/tag/v2.5.0)** (`app-release.apk`, Android 7.0+ universal) or visit **[nova-stream.app](https://www.nova-stream.app)**.
+Grab the latest standalone APK from the **[Releases page](https://github.com/Whitedevil964/Nova-Stream-Mobile/releases/tag/v2.5.1)** (`app-release.apk`, Android 7.0+ universal) or visit **[nova-stream.app](https://www.nova-stream.app)**.
+
