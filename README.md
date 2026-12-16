@@ -2,12 +2,12 @@
 
 <img src="./assets/logo.png" alt="NovaStream Logo" width="110" />
 
-# NovaStream Mobile (`v2.6.3`)
+# NovaStream Mobile (`v2.6.4`)
 
 **Ad-free Android anime streaming, Live Watch Party Rooms, Verified 100K XP Ranks, Local Subtitles, 1-Tap Handoff & real-time cloud-synced watchlist app.**  
 *Built by Zaid (`Whitedevil964`) — free forever, zero paywalls, zero ads.*
 
-[![Version](https://img.shields.io/badge/Version-v2.6.3-E11D48?style=for-the-badge)](https://github.com/Whitedevil964/Nova-Stream-Mobile/releases/tag/v2.6.3)
+[![Version](https://img.shields.io/badge/Version-v2.6.4-E11D48?style=for-the-badge)](https://github.com/Whitedevil964/Nova-Stream-Mobile/releases/tag/v2.6.4)
 [![Android](https://img.shields.io/badge/Android-7.0%2B%20(API%2024%2B)-10B981?style=for-the-badge&logo=android&logoColor=white)](https://github.com/Whitedevil964/Nova-Stream-Mobile/releases/latest)
 [![Website](https://img.shields.io/badge/Website-nova--stream.app-6D28D9?style=for-the-badge)](https://www.nova-stream.app)
 [![Discord](https://img.shields.io/badge/Discord-Join%20Community-5865F2?style=for-the-badge&logo=discord&logoColor=white)](https://discord.gg/jQ2xYVj77r)
@@ -28,9 +28,15 @@
 
 ---
 
-## What's New in `v2.6.3`
+## What's New in `v2.6.4`
 
-### 🛡️ Season 2 Leaderboard Reset & Stricter Anti-Cheat
+### 🇮🇳 Unified Discover + Hindi Dub & 18+ Content Filter
+- **Hindi Dub Merged Into Discover:** Access **`🇮🇳 Hindi`** right inside **Discover** alongside the **`🇮🇳 Newly Dubbed in Hindi`** shelf and **`🇮🇳 Also Available in Hindi Dub →`** links on Anime Detail pages.
+- **18+ / Mature Hindi Filter & Settings Toggle:** Added **All / Series / Movies / `🔞 18+ / Mature`** chips gated by **`Show 18+ / Mature Hindi Content`** directly in **Settings → Playback & Quality** (default OFF, hiding mature titles from Hindi catalog, Discover shelf, and search when disabled while keeping *Shin-chan* safe).
+
+---
+
+## `v2.6.3` — Season 2 Leaderboard Reset & Stricter Anti-Cheat
 - **Fresh Season 2 Leaderboard (`leaderboard_v2`):** Clears legacy inflated scores so only verified `v2.6.3+` players compete.
 - **5-Minute Playback Floor & 24 Eps/Day Cap:** Requires `>= 300s` real playback, tightens bulk-burst filtering, and clamps leaderboard uploads to mathematical upper bounds.
 
