@@ -2,12 +2,12 @@
 
 <img src="./assets/logo.png" alt="NovaStream Logo" width="110" />
 
-# NovaStream Mobile (`v2.6.1`)
+# NovaStream Mobile (`v2.6.2`)
 
 **Ad-free Android anime streaming, Live Watch Party Rooms, Verified 100K XP Ranks, Local Subtitles, 1-Tap Handoff & real-time cloud-synced watchlist app.**  
 *Built by Zaid (`Whitedevil964`) — free forever, zero paywalls, zero ads.*
 
-[![Version](https://img.shields.io/badge/Version-v2.6.1-E11D48?style=for-the-badge)](https://github.com/Whitedevil964/Nova-Stream-Mobile/releases/tag/v2.6.1)
+[![Version](https://img.shields.io/badge/Version-v2.6.2-E11D48?style=for-the-badge)](https://github.com/Whitedevil964/Nova-Stream-Mobile/releases/tag/v2.6.2)
 [![Android](https://img.shields.io/badge/Android-7.0%2B%20(API%2024%2B)-10B981?style=for-the-badge&logo=android&logoColor=white)](https://github.com/Whitedevil964/Nova-Stream-Mobile/releases/latest)
 [![Website](https://img.shields.io/badge/Website-nova--stream.app-6D28D9?style=for-the-badge)](https://www.nova-stream.app)
 [![Discord](https://img.shields.io/badge/Discord-Join%20Community-5865F2?style=for-the-badge&logo=discord&logoColor=white)](https://discord.gg/jQ2xYVj77r)
@@ -28,9 +28,15 @@
 
 ---
 
-## What's New in `v2.6.1`
+## What's New in `v2.6.2`
 
-### 🏆 Verified Anti-Cheat XP, 100K Ranks & Rare Drops
+### 🎨 4 New Anime Themes & Custom Theme Studio
+- **4 New Presets (10 Total):** **Shadow Monarch**, **Sakura Blossom**, **Cyberpunk Neon**, and **Nichirin Gold**.
+- **Custom Theme Studio:** Customize your own live color palette (`Primary Accent`, `Secondary Accent`, `Background & Surface`) right in **Settings → Theme & Appearance**.
+
+---
+
+## `v2.6.1` — Verified Anti-Cheat XP, 100K Ranks & Rare Drops
 - **Verified Playback Anti-Cheat:** Manual "Mark Watched" / "Mark All Watched" no longer farms XP or watch hours; requires real playback (`>= 120s`), filters bulk bursts, and awards `✓` **100% Verified** badges on the Leaderboard.
 - **12-Tier Mid-Hard Ladder (up to 100,000 XP):** Climb from *Academy Student* (`0 XP`) to *Eternal Otaku God* (`100,000 XP`).
 - **Addictive Stats & Alerts:** **5% Rare Drop** unlocks, **Streak Freezes**, **Weekend 2x XP**, **Near-Miss Discover Bar**, **5 Heatmap Palettes**, and evening **"Streak at Risk"** reminders.
@@ -75,5 +81,5 @@
 
 ## Download
 
-Grab the latest standalone APK from the **[Releases page](https://github.com/Whitedevil964/Nova-Stream-Mobile/releases/tag/v2.6.1)** (`app-release.apk`, Android 7.0+ universal) or visit **[nova-stream.app](https://www.nova-stream.app)**.
+Grab the latest standalone APK from the **[Releases page](https://github.com/Whitedevil964/Nova-Stream-Mobile/releases/tag/v2.6.2)** (`app-release.apk`, Android 7.0+ universal) or visit **[nova-stream.app](https://www.nova-stream.app)**.
 
