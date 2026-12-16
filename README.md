@@ -2,12 +2,12 @@
 
 <img src="./assets/logo.png" alt="NovaStream Logo" width="110" />
 
-# NovaStream Mobile (`v2.6.4`)
+# NovaStream Mobile (`v2.6.5`)
 
 **Ad-free Android anime streaming, Live Watch Party Rooms, Verified 100K XP Ranks, Local Subtitles, 1-Tap Handoff & real-time cloud-synced watchlist app.**  
 *Built by Zaid (`Whitedevil964`) — free forever, zero paywalls, zero ads.*
 
-[![Version](https://img.shields.io/badge/Version-v2.6.4-E11D48?style=for-the-badge)](https://github.com/Whitedevil964/Nova-Stream-Mobile/releases/tag/v2.6.4)
+[![Version](https://img.shields.io/badge/Version-v2.6.5-E11D48?style=for-the-badge)](https://github.com/Whitedevil964/Nova-Stream-Mobile/releases/tag/v2.6.5)
 [![Android](https://img.shields.io/badge/Android-7.0%2B%20(API%2024%2B)-10B981?style=for-the-badge&logo=android&logoColor=white)](https://github.com/Whitedevil964/Nova-Stream-Mobile/releases/latest)
 [![Website](https://img.shields.io/badge/Website-nova--stream.app-6D28D9?style=for-the-badge)](https://www.nova-stream.app)
 [![Discord](https://img.shields.io/badge/Discord-Join%20Community-5865F2?style=for-the-badge&logo=discord&logoColor=white)](https://discord.gg/jQ2xYVj77r)
@@ -28,9 +28,16 @@
 
 ---
 
-## What's New in `v2.6.4`
+## What's New in `v2.6.5`
 
-### 🇮🇳 Unified Discover + Hindi Dub & 18+ Content Filter
+### 🏴‍☠️ Arc Timeline, Canon/Filler Badges & Live Countdowns
+- **Arc Timeline & Skip Fillers (`#136` / `#138`):** Filter multi-arc series (*One Piece*, *Naruto*, *Bleach*, *HxH*, *Black Clover*, etc.) by Story Arc, see inline **`CANON` / `MIXED` / `FILLER`** tags on episode rows, and toggle **`Skip Fillers`**.
+- **Live Next-Episode Countdowns (`#114`):** Shows **`⏱ Ep N · Xd Xh`** pills directly on Trending cards, Weekly Schedule, and Anime Detail headers.
+- **Dedicated What's New Screen:** Returning users see a concise **What's New** card highlighting this update's new features rather than re-running the 4-step new-user setup tour.
+
+---
+
+## `v2.6.4` — Unified Discover + Hindi Dub & 18+ Content Filter
 - **Hindi Dub Merged Into Discover:** Access **`🇮🇳 Hindi`** right inside **Discover** alongside the **`🇮🇳 Newly Dubbed in Hindi`** shelf and **`🇮🇳 Also Available in Hindi Dub →`** links on Anime Detail pages.
 - **18+ / Mature Hindi Filter & Settings Toggle:** Added **All / Series / Movies / `🔞 18+ / Mature`** chips gated by **`Show 18+ / Mature Hindi Content`** directly in **Settings → Playback & Quality** (default OFF, hiding mature titles from Hindi catalog, Discover shelf, and search when disabled while keeping *Shin-chan* safe).
 
