@@ -2,12 +2,12 @@
 
 <img src="./assets/logo.png" alt="NovaStream Logo" width="110" />
 
-# NovaStream Mobile (`v2.6.2`)
+# NovaStream Mobile (`v2.6.3`)
 
 **Ad-free Android anime streaming, Live Watch Party Rooms, Verified 100K XP Ranks, Local Subtitles, 1-Tap Handoff & real-time cloud-synced watchlist app.**  
 *Built by Zaid (`Whitedevil964`) — free forever, zero paywalls, zero ads.*
 
-[![Version](https://img.shields.io/badge/Version-v2.6.2-E11D48?style=for-the-badge)](https://github.com/Whitedevil964/Nova-Stream-Mobile/releases/tag/v2.6.2)
+[![Version](https://img.shields.io/badge/Version-v2.6.3-E11D48?style=for-the-badge)](https://github.com/Whitedevil964/Nova-Stream-Mobile/releases/tag/v2.6.3)
 [![Android](https://img.shields.io/badge/Android-7.0%2B%20(API%2024%2B)-10B981?style=for-the-badge&logo=android&logoColor=white)](https://github.com/Whitedevil964/Nova-Stream-Mobile/releases/latest)
 [![Website](https://img.shields.io/badge/Website-nova--stream.app-6D28D9?style=for-the-badge)](https://www.nova-stream.app)
 [![Discord](https://img.shields.io/badge/Discord-Join%20Community-5865F2?style=for-the-badge&logo=discord&logoColor=white)](https://discord.gg/jQ2xYVj77r)
@@ -28,9 +28,15 @@
 
 ---
 
-## What's New in `v2.6.2`
+## What's New in `v2.6.3`
 
-### 🎨 4 New Anime Themes & Custom Theme Studio
+### 🛡️ Season 2 Leaderboard Reset & Stricter Anti-Cheat
+- **Fresh Season 2 Leaderboard (`leaderboard_v2`):** Clears legacy inflated scores so only verified `v2.6.3+` players compete.
+- **5-Minute Playback Floor & 24 Eps/Day Cap:** Requires `>= 300s` real playback, tightens bulk-burst filtering, and clamps leaderboard uploads to mathematical upper bounds.
+
+---
+
+## `v2.6.2` — 4 New Anime Themes & Custom Theme Studio
 - **4 New Presets (10 Total):** **Shadow Monarch**, **Sakura Blossom**, **Cyberpunk Neon**, and **Nichirin Gold**.
 - **Custom Theme Studio:** Customize your own live color palette (`Primary Accent`, `Secondary Accent`, `Background & Surface`) right in **Settings → Theme & Appearance**.
 
@@ -81,5 +87,5 @@
 
 ## Download
 
-Grab the latest standalone APK from the **[Releases page](https://github.com/Whitedevil964/Nova-Stream-Mobile/releases/tag/v2.6.2)** (`app-release.apk`, Android 7.0+ universal) or visit **[nova-stream.app](https://www.nova-stream.app)**.
+Grab the latest standalone APK from the **[Releases page](https://github.com/Whitedevil964/Nova-Stream-Mobile/releases/tag/v2.6.3)** (`app-release.apk`, Android 7.0+ universal) or visit **[nova-stream.app](https://www.nova-stream.app)**.
 
