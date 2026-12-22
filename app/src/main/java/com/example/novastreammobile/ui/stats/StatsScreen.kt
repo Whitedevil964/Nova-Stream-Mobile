@@ -12,7 +12,9 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -163,6 +165,16 @@ fun StatsScreen(
 
     val defaultDayKey = uiState.heatmapDays.lastOrNull()?.dayKey ?: ""
     var selectedHeatmapDayKey by remember(defaultDayKey) { mutableStateOf(defaultDayKey) }
+    var heatmapPalette by remember {
+        mutableStateOf(com.example.novastreammobile.data.local.UserPreferences.getHeatmapPalette(context))
+    }
+    val paletteColor = when (heatmapPalette) {
+        "cyberpunk" -> Color(0xFF06B6D4)
+        "sakura" -> Color(0xFFEC4899)
+        "hollow_purple" -> Color(0xFF9333EA)
+        "ember_gold" -> Color(0xFFF59E0B)
+        else -> colors.primary
+    }
     val selectedHeatmapDay = remember(uiState.heatmapDays, selectedHeatmapDayKey) {
         uiState.heatmapDays.find { it.dayKey == selectedHeatmapDayKey } ?: uiState.heatmapDays.lastOrNull()
     }
@@ -656,10 +668,44 @@ fun StatsScreen(
                                 modifier = Modifier
                                     .size(9.dp)
                                     .clip(RoundedCornerShape(2.dp))
-                                    .background(heatmapCellColor(lvl, colors))
+                                    .background(heatmapCellColor(lvl, colors, paletteColor))
                             )
                         }
                         Text("More", color = colors.onSurfaceVariant, fontSize = 9.5.sp)
+                    }
+                }
+
+                // Heatmap Color Palettes
+                Row(
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    listOf(
+                        "default" to ("Theme" to colors.primary),
+                        "cyberpunk" to ("Cyber" to Color(0xFF06B6D4)),
+                        "sakura" to ("Sakura" to Color(0xFFEC4899)),
+                        "hollow_purple" to ("Hollow" to Color(0xFF9333EA)),
+                        "ember_gold" to ("Ember" to Color(0xFFF59E0B))
+                    ).forEach { (id, pair) ->
+                        val (label, pCol) = pair
+                        val active = heatmapPalette == id
+                        Surface(
+                            shape = RoundedCornerShape(99.dp),
+                            color = if (active) pCol.copy(alpha = 0.22f) else colors.surfaceContainerHigh,
+                            border = BorderStroke(1.dp, if (active) pCol else colors.outlineVariant),
+                            modifier = Modifier.clickable {
+                                heatmapPalette = id
+                                com.example.novastreammobile.data.local.UserPreferences.setHeatmapPalette(context, id)
+                            }
+                        ) {
+                            Text(
+                                text = label,
+                                color = if (active) Color.White else colors.onSurfaceVariant,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                            )
+                        }
                     }
                 }
 
@@ -681,7 +727,7 @@ fun StatsScreen(
                                         .fillMaxWidth()
                                         .aspectRatio(1f)
                                         .clip(RoundedCornerShape(4.dp))
-                                        .background(heatmapCellColor(day.episodeCount, colors))
+                                        .background(heatmapCellColor(day.episodeCount, colors, paletteColor))
                                         .then(
                                             if (isSelected) {
                                                 Modifier.border(1.5.dp, Color.White, RoundedCornerShape(4.dp))
@@ -1073,6 +1119,8 @@ fun StatsScreen(
         } else {
             if (!authState.isSignedIn) {
                 item {
+                    val localXp = uiState.xpBreakdown.totalXp
+                    val projectedRank = leaderboardEntries.count { it.xp > localXp } + 1
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -1083,13 +1131,21 @@ fun StatsScreen(
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         Text(
-                            text = "Sign in to Join the Leaderboard & Compare",
+                            text = if (localXp > 0) {
+                                "You'd rank #$projectedRank with %,d XP!".format(localXp)
+                            } else {
+                                "Claim Your Spot on Season 2 Leaderboard"
+                            },
                             color = colors.onSurface,
                             fontSize = 15.sp,
                             fontWeight = FontWeight.ExtraBold
                         )
                         Text(
-                            text = "Link your Google account to rank up against friends, compare streaks & anime DNA, and keep cloud Drive backups synced.",
+                            text = if (localXp > 0) {
+                                "Your ${uiState.currentRank.title} progress is only saved locally. Sign in once with Google to lock your rank, unlock @handle + Rare Drops, and sync PC ↔ Mobile."
+                            } else {
+                                "Sign in once with Google to enter Season 2 rankings, unlock Rare Drops & Verified Shield, and keep Drive backups synced across PC & Android."
+                            },
                             color = colors.onSurfaceVariant,
                             fontSize = 12.sp,
                             lineHeight = 17.sp
@@ -1110,7 +1166,11 @@ fun StatsScreen(
                                 Icon(Icons.Filled.Person, contentDescription = null, tint = colors.onSurface, modifier = Modifier.size(16.dp))
                                 Spacer(modifier = Modifier.width(8.dp))
                             }
-                            Text("Sign in with Google", color = colors.onPrimary, fontWeight = FontWeight.Bold)
+                            Text(
+                                text = if (localXp > 0) "Claim My Rank & Sync" else "Sign in with Google",
+                                color = colors.onPrimary,
+                                fontWeight = FontWeight.Bold
+                            )
                         }
                     }
                 }
@@ -1265,6 +1325,11 @@ fun StatsScreen(
                                     modifier = Modifier.width(34.dp)
                                 )
 
+                                val ringColor = try {
+                                    Color(android.graphics.Color.parseColor(entry.avatarColor))
+                                } catch (_: Exception) {
+                                    colors.primary
+                                }
                                 if (!entry.photoUrl.isNullOrBlank()) {
                                     AsyncImage(
                                         model = entry.photoUrl,
@@ -1279,16 +1344,20 @@ fun StatsScreen(
                                         modifier = Modifier
                                             .size(40.dp)
                                             .clip(CircleShape)
-                                            .background(colors.primary.copy(alpha = 0.2f)),
+                                            .background(ringColor.copy(alpha = 0.22f)),
                                         contentAlignment = Alignment.Center
                                     ) {
-                                        Text(entry.rankEmoji, fontSize = 18.sp)
+                                        Text(entry.avatarEmoji ?: entry.rankEmoji, fontSize = 18.sp)
                                     }
                                 }
 
                                 Column(modifier = Modifier.weight(1f)) {
+                                    val nameLabel = if (entry.handle.isNotBlank() && entry.displayName != entry.handle) {
+                                        "${entry.displayName} · ${entry.handle}"
+                                    } else entry.displayName
+                                    val verifiedTag = if (entry.verified) " ✓" else ""
                                     Text(
-                                        text = if (isMe) "${entry.displayName} (You)" else entry.displayName,
+                                        text = (if (isMe) "$nameLabel (You)" else nameLabel) + verifiedTag,
                                         color = colors.onSurface,
                                         fontSize = 14.sp,
                                         fontWeight = FontWeight.Bold,
@@ -1296,7 +1365,7 @@ fun StatsScreen(
                                         overflow = TextOverflow.Ellipsis
                                     )
                                     Text(
-                                        text = "${entry.rankEmoji} ${entry.rankTitle} · ${entry.totalEpisodes} eps · ${entry.bestStreak}d streak",
+                                        text = "${entry.rankEmoji} ${entry.rankTitle} · ${entry.bio.ifBlank { "${entry.totalEpisodes} eps · ${entry.bestStreak}d streak" }}",
                                         color = colors.onSurfaceVariant,
                                         fontSize = 11.5.sp,
                                         maxLines = 1,
@@ -1333,7 +1402,14 @@ fun StatsScreen(
             onDismissRequest = { compareTarget = null },
             containerColor = colors.surfaceContainerLow
         ) {
-            val myName = authState.displayName.ifBlank { "You" }
+            val myProf = com.example.novastreammobile.data.local.UserPreferences.resolveEffectiveProfile(
+                context = context,
+                uid = authState.uid,
+                googleDisplayName = authState.displayName,
+                googleEmail = authState.email,
+                googlePhotoUrl = authState.photoUrl
+            )
+            val myName = myProf.displayName.ifBlank { "You" }
             val myHours = ((uiState.totalSecondsWatched / 3600.0) * 10.0).toInt() / 10.0
             val myTopGenre = uiState.topGenres.firstOrNull()?.name ?: "Anime"
 
@@ -1741,12 +1817,12 @@ private fun CompareStatRow(
     }
 }
 
-private fun heatmapCellColor(count: Int, colors: NovaColorTokens): Color = when {
+private fun heatmapCellColor(count: Int, colors: NovaColorTokens, accent: Color = colors.primary): Color = when {
     count <= 0 -> colors.surfaceContainerHigh
-    count == 1 -> colors.primary.copy(alpha = 0.30f)
-    count in 2..3 -> colors.primary.copy(alpha = 0.58f)
-    count in 4..5 -> colors.primary
-    else -> colors.tertiary
+    count == 1 -> accent.copy(alpha = 0.30f)
+    count in 2..3 -> accent.copy(alpha = 0.58f)
+    count in 4..5 -> accent
+    else -> accent.copy(alpha = 0.95f)
 }
 
 @Composable

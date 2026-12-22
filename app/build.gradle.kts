@@ -22,8 +22,8 @@ android {
         applicationId = "com.example.novastreammobile"
         minSdk = 24
         targetSdk = 36
-        versionCode = 10
-        versionName = "2.0.0"
+        versionCode = 20
+        versionName = "2.6.6"
         buildConfigField("String", "GITHUB_RELEASE_REPO", "\"Whitedevil964/Nova-Stream-Mobile\"")
         buildConfigField("boolean", "IS_BETA", "false")
     }
@@ -70,8 +70,11 @@ kotlin {
 }
 
 dependencies {
-  implementation(libs.androidx.appcompat)
+  implementation(platform(libs.androidx.compose.bom))
+    implementation(libs.androidx.appcompat)
+    implementation(libs.androidx.compose.ui.graphics)
     implementation(libs.material)
+    androidTestImplementation(platform(libs.androidx.compose.bom))
     val composeBom = platform(libs.androidx.compose.bom)
   implementation(composeBom)
   androidTestImplementation(composeBom)
