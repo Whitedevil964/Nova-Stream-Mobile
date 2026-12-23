@@ -633,15 +633,30 @@ fun PlayerScreen(
             .build()
     }
     var exoPlayer by remember { mutableStateOf<ExoPlayer?>(null) }
+    var appliedUpscaleMode by remember(exoPlayer) { mutableStateOf<MobileUpscaleMode?>(null) }
     LaunchedEffect(exoPlayer, upscaleMode) {
         val player = exoPlayer ?: return@LaunchedEffect
+        if (appliedUpscaleMode == null) {
+            appliedUpscaleMode = upscaleMode
+            return@LaunchedEffect
+        }
+        if (appliedUpscaleMode == upscaleMode) return@LaunchedEffect
+        appliedUpscaleMode = upscaleMode
         try {
-            if (upscaleMode == MobileUpscaleMode.OFF) {
-                player.setVideoEffects(emptyList<androidx.media3.common.Effect>())
+            val effects = if (upscaleMode == MobileUpscaleMode.OFF) {
+                emptyList<androidx.media3.common.Effect>()
             } else {
-                player.setVideoEffects(listOf(Anime4KGlEffect(upscaleMode)))
+                listOf(Anime4KGlEffect(upscaleMode))
             }
-        } catch (_: Throwable) {
+            val pos = player.currentPosition.coerceAtLeast(0L)
+            val wasPlaying = player.playWhenReady
+            player.stop()
+            player.setVideoEffects(effects)
+            player.prepare()
+            if (pos > 0L) player.seekTo(pos)
+            player.playWhenReady = wasPlaying
+        } catch (t: Throwable) {
+            android.util.Log.w("PlayerScreen", "setVideoEffects failed: ${t.message}")
         }
     }
     var isPlaying by remember { mutableStateOf(true) }
@@ -1115,6 +1130,11 @@ fun PlayerScreen(
                         .setPreferredAudioLanguage(targetLangCode)
                         .build()
                     setMediaItem(mediaItem)
+                    if (upscaleMode != MobileUpscaleMode.OFF) {
+                        try {
+                            setVideoEffects(listOf(Anime4KGlEffect(upscaleMode)))
+                        } catch (_: Throwable) {}
+                    }
                     if (currentInitialSeekMs > 0L) {
                         seekTo(currentInitialSeekMs)
                     }
@@ -1276,6 +1296,11 @@ fun PlayerScreen(
                     .setMaxVideoSize(maxRes.first, maxRes.second)
                     .build()
                 setMediaSource(mediaSource)
+                if (upscaleMode != MobileUpscaleMode.OFF) {
+                    try {
+                        setVideoEffects(listOf(Anime4KGlEffect(upscaleMode)))
+                    } catch (_: Throwable) {}
+                }
                 if (currentInitialSeekMs > 0L) {
                     seekTo(currentInitialSeekMs)
                 }
@@ -2289,6 +2314,47 @@ fun PlayerScreen(
                                 )
                             }
 
+                            // Built-in Anime4K GPU Upscaler Pill (Landscape)
+                            if (!useWebFallback) {
+                                Surface(
+                                    onClick = {
+                                        val next = upscaleMode.next()
+                                        upscaleMode = next
+                                        UserPreferences.setAnime4KMode(context, next.id)
+                                        android.widget.Toast.makeText(
+                                            context,
+                                            "Anime4K Upscaler: ${next.shortLabel}",
+                                            android.widget.Toast.LENGTH_SHORT
+                                        ).show()
+                                    },
+                                    shape = RoundedCornerShape(20.dp),
+                                    color = Color(0xCC0E0F17),
+                                    border = androidx.compose.foundation.BorderStroke(
+                                        1.dp,
+                                        if (upscaleMode != MobileUpscaleMode.OFF) playerAccent.copy(alpha = 0.85f) else CinemaBorder
+                                    )
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Filled.AutoAwesome,
+                                            contentDescription = "4K Upscaler",
+                                            tint = if (upscaleMode != MobileUpscaleMode.OFF) playerAccent else Color.White.copy(alpha = 0.7f),
+                                            modifier = Modifier.size(13.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(5.dp))
+                                        Text(
+                                            text = upscaleMode.shortLabel,
+                                            fontSize = 11.sp,
+                                            color = if (upscaleMode != MobileUpscaleMode.OFF) Color.White else Color.White.copy(alpha = 0.75f),
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
+                                }
+                            }
+
                             // Quality / Offline Badge
                             Surface(
                                 shape = RoundedCornerShape(20.dp),
@@ -2554,6 +2620,11 @@ fun PlayerScreen(
                                         val next = upscaleMode.next()
                                         upscaleMode = next
                                         UserPreferences.setAnime4KMode(context, next.id)
+                                        android.widget.Toast.makeText(
+                                            context,
+                                            "Anime4K Upscaler: ${next.shortLabel}",
+                                            android.widget.Toast.LENGTH_SHORT
+                                        ).show()
                                     },
                                     shape = RoundedCornerShape(14.dp),
                                     color = Color(0xCC0E0F17),

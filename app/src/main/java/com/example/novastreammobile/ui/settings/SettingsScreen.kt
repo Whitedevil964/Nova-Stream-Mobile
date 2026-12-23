@@ -25,6 +25,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.Logout
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Check
@@ -165,6 +166,8 @@ fun SettingsScreen() {
     var showResetDialog by remember { mutableStateOf(false) }
     var showWhatsNewSheet by remember { mutableStateOf(false) }
     var showAudioQualitySheet by remember { mutableStateOf(false) }
+    var showUpscalerSheet by remember { mutableStateOf(false) }
+    var anime4kMode by remember { mutableStateOf(UserPreferences.getAnime4KMode(context)) }
     var showPlayerSubtitlesSheet by remember { mutableStateOf(false) }
     var showStorageSheet by remember { mutableStateOf(false) }
     var showBackupTrackersSheet by remember { mutableStateOf(false) }
@@ -1360,6 +1363,85 @@ fun SettingsScreen() {
         }
     }
 
+    // Sheet 1.5: 4K Anime Upscaler (Anime4K GPU)
+    if (showUpscalerSheet) {
+        ModalBottomSheet(
+            onDismissRequest = { showUpscalerSheet = false },
+            containerColor = colors.surfaceContainerLow,
+            dragHandle = { BottomSheetDefaults.DragHandle(color = colors.onSurfaceVariant.copy(alpha = 0.4f)) }
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp)
+                    .padding(bottom = 28.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Text(
+                    text = "4K Anime Upscaler (GPU)",
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = colors.onSurface
+                )
+                Text(
+                    text = "Real-time OpenGL ES Anime4K sharpening inside the Media3 video player.",
+                    fontSize = 12.5.sp,
+                    color = colors.onSurfaceVariant
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    QualityCard(
+                        modifier = Modifier.weight(1f),
+                        label = "Off",
+                        desc = "Original stream",
+                        isSelected = anime4kMode.equals("off", ignoreCase = true),
+                        onClick = {
+                            anime4kMode = "off"
+                            UserPreferences.setAnime4KMode(context, "off")
+                        }
+                    )
+                    QualityCard(
+                        modifier = Modifier.weight(1f),
+                        label = "4K Fast",
+                        desc = "Light sharpen",
+                        isSelected = anime4kMode.equals("fast", ignoreCase = true),
+                        onClick = {
+                            anime4kMode = "fast"
+                            UserPreferences.setAnime4KMode(context, "fast")
+                        }
+                    )
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    QualityCard(
+                        modifier = Modifier.weight(1f),
+                        label = "4K Crisp",
+                        desc = "Balanced (Default)",
+                        isSelected = anime4kMode.equals("crisp", ignoreCase = true),
+                        onClick = {
+                            anime4kMode = "crisp"
+                            UserPreferences.setAnime4KMode(context, "crisp")
+                        }
+                    )
+                    QualityCard(
+                        modifier = Modifier.weight(1f),
+                        label = "4K HQ",
+                        desc = "Maximum clarity",
+                        isSelected = anime4kMode.equals("hq", ignoreCase = true),
+                        onClick = {
+                            anime4kMode = "hq"
+                            UserPreferences.setAnime4KMode(context, "hq")
+                        }
+                    )
+                }
+            }
+        }
+    }
+
     // Sheet 2: Player Controls & Subtitles
     if (showPlayerSubtitlesSheet) {
         ModalBottomSheet(
@@ -2293,6 +2375,14 @@ fun SettingsScreen() {
                         subtitle = "Language track and default stream resolution",
                         badgeText = "${if (preferredAudio == UserPreferences.AUDIO_DUB) "Dub" else "Sub"} · ${selectedQuality.uppercase()}",
                         onClick = { showAudioQualitySheet = true }
+                    )
+                    HorizontalDivider(color = colors.outlineVariant)
+                    SettingChevronRow(
+                        icon = Icons.Filled.AutoAwesome,
+                        title = "4K Anime Upscaler (GPU)",
+                        subtitle = "Real-time Anime4K OpenGL shader inside the player",
+                        badgeText = anime4kMode.uppercase(),
+                        onClick = { showUpscalerSheet = true }
                     )
                     HorizontalDivider(color = colors.outlineVariant)
                     SettingChevronRow(
