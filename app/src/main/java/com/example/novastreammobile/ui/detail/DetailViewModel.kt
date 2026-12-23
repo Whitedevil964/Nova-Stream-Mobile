@@ -6,6 +6,8 @@ import com.example.novastreammobile.data.api.ApiClient
 import com.example.novastreammobile.data.api.EpisodeCountResolver
 import com.example.novastreammobile.data.api.JikanAnime
 import com.example.novastreammobile.data.api.JikanRecommendationItem
+import com.example.novastreammobile.data.api.WatchOrderResult
+import com.example.novastreammobile.data.api.WatchOrderResolver
 import com.example.novastreammobile.data.local.AnimeEntity
 import com.example.novastreammobile.data.local.DownloadEntity
 import com.example.novastreammobile.data.local.WatchHistoryEntity
@@ -45,6 +47,12 @@ class DetailViewModel(
     private val _recommendations = MutableStateFlow<List<JikanRecommendationItem>>(emptyList())
     val recommendations: StateFlow<List<JikanRecommendationItem>> = _recommendations.asStateFlow()
 
+    private val _watchOrder = MutableStateFlow<WatchOrderResult?>(null)
+    val watchOrder: StateFlow<WatchOrderResult?> = _watchOrder.asStateFlow()
+
+    private val _watchOrderLoading = MutableStateFlow(false)
+    val watchOrderLoading: StateFlow<Boolean> = _watchOrderLoading.asStateFlow()
+
     private var currentLoadedAnimeId: String? = null
     private var loadJob: Job? = null
 
@@ -55,6 +63,8 @@ class DetailViewModel(
             _animeDetails.value = null
             _resolvedEpisodeCount.value = EpisodeCountResolver.getCachedCount(animeId)
             _recommendations.value = emptyList()
+            _watchOrder.value = null
+            _watchOrderLoading.value = false
             _isLoading.value = true
         } else if (loadJob?.isActive == true) {
             return
@@ -104,12 +114,11 @@ class DetailViewModel(
             // Await Jikan (capped at 4.5s) and refine if richer
             val jikanDetails = jikanDeferred.await()
             if (jikanDetails != null) {
-                // Keep AniList's resolved episode count if Jikan says null
-                val merged = if (jikanDetails.episodes == null && aniListDetails?.episodes != null) {
-                    jikanDetails.copy(episodes = aniListDetails.episodes)
-                } else {
-                    jikanDetails
-                }
+                val merged = jikanDetails.copy(
+                    episodes = jikanDetails.episodes ?: aniListDetails?.episodes,
+                    nextAiringEpisode = aniListDetails?.nextAiringEpisode ?: jikanDetails.nextAiringEpisode,
+                    nextAiringAtSec = aniListDetails?.nextAiringAtSec ?: jikanDetails.nextAiringAtSec
+                )
                 _animeDetails.value = merged
             }
 
@@ -130,6 +139,20 @@ class DetailViewModel(
             }
 
             _isLoading.value = false
+
+            // Fetch chronological Watch Order Roadmap concurrently
+            if (id != null && _watchOrder.value == null) {
+                launch(Dispatchers.IO) {
+                    _watchOrderLoading.value = true
+                    try {
+                        _watchOrder.value = WatchOrderResolver.fetchWatchOrder(id)
+                    } catch (_: Exception) {
+                        _watchOrder.value = WatchOrderResult(emptyList(), 0, 0, 0)
+                    } finally {
+                        _watchOrderLoading.value = false
+                    }
+                }
+            }
 
             // Fetch recommendations
             try {
@@ -214,8 +237,8 @@ class DetailViewModel(
     ) {
         val newWatched = !isCurrentlyCompleted
         val videoId = "$animeId-ep$episodeNumber"
-        val dur = if (currentDuration > 0) currentDuration else 1440f
-        val prog = if (newWatched) dur else 0f
+        val dur = 0f
+        val prog = 0f
 
         viewModelScope.launch(Dispatchers.IO) {
             watchHistoryRepository.updateProgress(
@@ -276,8 +299,8 @@ class DetailViewModel(
                         animeTitle = displayTitle,
                         episodeNumber = ep,
                         posterUrl = displayPoster,
-                        progressTime = 1440f,
-                        duration = 1440f,
+                        progressTime = 0f,
+                        duration = 0f,
                         isWatched = true,
                         updatedAt = now
                     )

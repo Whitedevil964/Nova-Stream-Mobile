@@ -41,6 +41,7 @@ enum class AnimeSortOption(val label: String) {
 
 enum class DiscoverMode(val label: String) {
     FOR_YOU("For You"),
+    HINDI("🇮🇳 Hindi"),
     SCHEDULE("Schedule"),
     EXPLORE("Seasons & Genres")
 }
@@ -905,7 +906,7 @@ class DiscoverViewModel(application: Application) : AndroidViewModel(application
                           averageScore
                           status
                           episodes
-                          nextAiringEpisode { episode }
+                          nextAiringEpisode { episode airingAt }
                           genres
                         }
                       }
@@ -919,7 +920,7 @@ class DiscoverViewModel(application: Application) : AndroidViewModel(application
                           averageScore
                           status
                           episodes
-                          nextAiringEpisode { episode }
+                          nextAiringEpisode { episode airingAt }
                           genres
                         }
                       }
@@ -973,8 +974,11 @@ class DiscoverViewModel(application: Application) : AndroidViewModel(application
                             ?: ""
                         val avgScore = item.optDouble("averageScore", 0.0).takeIf { it > 0.0 }?.let { it / 10.0 }
                         val itemStatus = item.optString("status", "")
+                        val nextAirObj = item.optJSONObject("nextAiringEpisode")
+                        val nextEpNum = nextAirObj?.optInt("episode", -1)?.takeIf { it > 0 }
+                        val nextAirAt = nextAirObj?.optLong("airingAt", -1L)?.takeIf { it > 0L }
                         val epCount = item.optInt("episodes", -1).takeIf { it > 0 }
-                            ?: item.optJSONObject("nextAiringEpisode")?.optInt("episode", -1)?.takeIf { it > 1 }?.let { it - 1 }
+                            ?: nextEpNum?.takeIf { it > 1 }?.let { it - 1 }
                         val formatLabel = item.optCleanString("format")?.let {
                             if (it.equals("MOVIE", ignoreCase = true)) "Movie" else it
                         }
@@ -994,7 +998,9 @@ class DiscoverViewModel(application: Application) : AndroidViewModel(application
                                 status = itemStatus,
                                 genres = genreList,
                                 episodes = epCount,
-                                mediaType = formatLabel
+                                mediaType = formatLabel,
+                                airingAtEpochSec = nextAirAt,
+                                nextEpisodeNum = nextEpNum
                             )
                         )
                     }
@@ -1031,6 +1037,8 @@ class DiscoverViewModel(application: Application) : AndroidViewModel(application
                 it.status?.let { st -> put("status", st) }
                 it.episodes?.let { ep -> put("episodes", ep) }
                 it.mediaType?.let { mt -> put("mediaType", mt) }
+                it.airingAtEpochSec?.let { at -> put("airingAtEpochSec", at) }
+                it.nextEpisodeNum?.let { ne -> put("nextEpisodeNum", ne) }
             })
         }
         return arr
@@ -1056,7 +1064,9 @@ class DiscoverViewModel(application: Application) : AndroidViewModel(application
                 score = if (item.has("score")) item.optDouble("score") else null,
                 status = item.optCleanString("status"),
                 episodes = if (item.has("episodes")) item.optInt("episodes").takeIf { it > 0 } else null,
-                mediaType = item.optCleanString("mediaType")
+                mediaType = item.optCleanString("mediaType"),
+                airingAtEpochSec = if (item.has("airingAtEpochSec")) item.optLong("airingAtEpochSec").takeIf { it > 0L } else null,
+                nextEpisodeNum = if (item.has("nextEpisodeNum")) item.optInt("nextEpisodeNum").takeIf { it > 0 } else null
             ))
         }
         return list

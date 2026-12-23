@@ -63,6 +63,18 @@ fun HindiDubScreen(
     val searchResults by viewModel.searchResults.collectAsState()
     val isSearching by viewModel.isSearching.collectAsState()
     val isLoadingMore by viewModel.isLoadingMore.collectAsState()
+    val selectedFilter by viewModel.selectedFilter.collectAsState()
+    val showMatureHindi = remember(selectedFilter) {
+        com.example.novastreammobile.data.local.UserPreferences.getShowMatureHindi(context)
+    }
+    androidx.compose.runtime.LaunchedEffect(showMatureHindi, selectedFilter) {
+        if (!showMatureHindi && selectedFilter == HindiFilter.MATURE) {
+            viewModel.setFilter(HindiFilter.ALL)
+        }
+    }
+    val visibleFilters = remember(showMatureHindi) {
+        HindiFilter.entries.filter { showMatureHindi || it != HindiFilter.MATURE }
+    }
     val continueWatchingItems by viewModel.continueWatchingItems.collectAsState()
     var contextMenuTarget by remember { mutableStateOf<AnimeContextMenuTarget?>(null) }
     var contextFromContinue by remember { mutableStateOf(false) }
@@ -179,6 +191,43 @@ fun HindiDubScreen(
         }
 
         Spacer(modifier = Modifier.height(6.dp))
+
+        // Filter Chips (All / Series / Movies / 🔞 18+ / Mature)
+        LazyRow(
+            contentPadding = PaddingValues(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.padding(bottom = 6.dp)
+        ) {
+            items(visibleFilters) { filter ->
+                val active = selectedFilter == filter
+                val isAdult = filter == HindiFilter.MATURE
+                val bgColor = when {
+                    active && isAdult -> Color(0xFFE11D48)
+                    active -> colors.primary
+                    else -> colors.surfaceContainerHigh
+                }
+                val fgColor = if (active) Color.White else colors.onSurfaceVariant
+                val borderColor = when {
+                    active && isAdult -> Color(0xFFFB7185)
+                    active -> colors.primary
+                    else -> colors.outlineVariant
+                }
+                Surface(
+                    shape = RoundedCornerShape(99.dp),
+                    color = bgColor,
+                    border = BorderStroke(1.dp, borderColor),
+                    modifier = Modifier.bounceClick { viewModel.setFilter(filter) }
+                ) {
+                    Text(
+                        text = filter.label,
+                        color = fgColor,
+                        fontSize = 12.sp,
+                        fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp)
+                    )
+                }
+            }
+        }
 
         if (searchQuery.trim().length >= 2) {
             when {
@@ -369,8 +418,8 @@ fun HindiDubScreen(
 
                         item(span = { GridItemSpan(maxLineSpan) }) {
                             NovaSectionHeader(
-                                title = "Hindi Catalog",
-                                actionLabel = "Popular First"
+                                title = if (selectedFilter == HindiFilter.MATURE) "🔞 18+ / Mature Hindi" else "Hindi Catalog",
+                                actionLabel = if (selectedFilter == HindiFilter.MATURE) "Ecchi / 18+" else "Popular First"
                             )
                         }
 

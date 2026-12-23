@@ -31,4 +31,4 @@ plugins {
 
 rootProject.name = "NovaStreamMobile"
 include(":app")
- 
+include(":app")

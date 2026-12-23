@@ -126,27 +126,59 @@ object HindiAnimeRepository {
         .followSslRedirects(true)
         .build()
 
-    suspend fun fetchHindiCatalog(page: Int = 1): List<HindiAnimeItem> = withContext(Dispatchers.IO) {
-        fetchHindiCatalogProgressive(page).lastOrNull().orEmpty()
+    private val MATURE_HINDI_KEYWORDS = listOf(
+        "overflow", "redo of healer", "kaifuku jutsushi", "interspecies reviewers",
+        "ishuzoku reviewers", "world's end harem", "shuumatsu no harem",
+        "harem in the labyrinth", "valkyrie drive", "kiss x sis", "seikon no qwaser",
+        "shinmai maou", "testament of sister new devil", "high school dxd",
+        "masou gakuen", "peter grill", "kaede to suzu", "yuragi-sou",
+        "the share house", "yowayowa", "kamikatsu", "gantz",
+        "hentai", "uncensored"
+    )
+    private val FAMILY_SAFE_EXCLUSIONS = listOf(
+        "shinchan", "shin-chan", "shin chan", "crayon shin", "doraemon", "pokemon",
+        "ranma", "dragon ball", "naruto", "one piece", "bleach", "ben 10", "beyblade",
+        "more than a married", "tying the knot", "mushoku tensei"
+    )
+
+    private fun isFamilySafeTitle(title: String): Boolean {
+        val lower = title.lowercase()
+        return FAMILY_SAFE_EXCLUSIONS.any { lower.contains(it) }
+    }
+
+    fun isMatureHindiItem(title: String): Boolean {
+        val lower = title.lowercase()
+        return !isFamilySafeTitle(lower) && MATURE_HINDI_KEYWORDS.any { lower.contains(it) }
+    }
+
+    suspend fun filterMatureIfNeeded(items: List<HindiAnimeItem>, showMature: Boolean): List<HindiAnimeItem> {
+        if (showMature || items.isEmpty()) return items
+        return items.filterNot { isMatureHindiItem(it.title) }
+    }
+
+    suspend fun fetchHindiCatalog(page: Int = 1, matureOnly: Boolean = false): List<HindiAnimeItem> = withContext(Dispatchers.IO) {
+        fetchHindiCatalogProgressive(page, matureOnly).lastOrNull().orEmpty()
     }
 
     /**
      * Queries every Hindi Dub source concurrently and emits the deduplicated catalog immediately
      * as each site responds ("first-responder wins" display speed, WatchAnimeWorld priority on merge).
      */
-    fun fetchHindiCatalogProgressive(page: Int = 1): Flow<List<HindiAnimeItem>> = channelFlow {
+    fun fetchHindiCatalogProgressive(page: Int = 1, matureOnly: Boolean = false): Flow<List<HindiAnimeItem>> = channelFlow {
         val mutex = Mutex()
         val resultsByPriority = sortedMapOf<Int, List<HindiAnimeItem>>()
 
         coroutineScope {
             HINDI_SOURCES.forEach { source ->
                 launch(Dispatchers.IO) {
+                    val path = if (matureOnly) "/category/genre/ecchi" else "/category/language/hindi"
                     val catalogUrl = if (page <= 1) {
-                        "${source.baseUrl}/category/language/hindi/"
+                        "${source.baseUrl}$path/"
                     } else {
-                        "${source.baseUrl}/category/language/hindi/page/$page/"
+                        "${source.baseUrl}$path/page/$page/"
                     }
-                    val items = fetchAndParseCards(catalogUrl, source.name)
+                    val rawItems = fetchAndParseCards(catalogUrl, source.name)
+                    val items = if (matureOnly) rawItems.filter { isMatureHindiItem(it.title) } else rawItems
                     if (items.isNotEmpty()) {
                         val mergedSnapshot = mutex.withLock {
                             resultsByPriority[source.priority] = items

@@ -2,6 +2,7 @@ package com.example.novastreammobile.data.repository
 
 import com.example.novastreammobile.data.local.AnimeDao
 import com.example.novastreammobile.data.local.AnimeEntity
+import com.example.novastreammobile.data.sync.RealtimeCloudSyncManager
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.withContext
@@ -26,16 +27,20 @@ class AnimeRepository(private val animeDao: AnimeDao) {
     /** Insert or update an anime entry in the library. */
     suspend fun upsertAnime(anime: AnimeEntity) = withContext(Dispatchers.IO) {
         animeDao.insertAnime(anime)
+        RealtimeCloudSyncManager.pushLibraryUpdate(anime)
     }
 
     /** Update just the watchlist status. */
     suspend fun updateStatus(id: String, status: String) = withContext(Dispatchers.IO) {
-        animeDao.updateAnimeStatus(id, status, System.currentTimeMillis())
+        val now = System.currentTimeMillis()
+        animeDao.updateAnimeStatus(id, status, now)
+        RealtimeCloudSyncManager.pushStatusUpdate(id, status, now)
     }
 
     /** Remove an anime from the library. */
     suspend fun deleteAnime(id: String) = withContext(Dispatchers.IO) {
         animeDao.deleteAnime(id)
+        RealtimeCloudSyncManager.pushDeleteLibrary(id)
     }
 
     /** Clear the entire library. */

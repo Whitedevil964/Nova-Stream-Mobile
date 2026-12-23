@@ -15,27 +15,36 @@
         android:label="@string/app_name"
         android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
+        android:theme="@style/Theme.NovaStreamMobile"
         android:usesCleartextTraffic="true"
-        android:windowSoftInputMode="adjustResize"
-        android:theme="@style/Theme.NovaStreamMobile">
+        android:windowSoftInputMode="adjustResize">
         <activity
             android:name=".MainActivity"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden"
             android:exported="true"
+            android:label="@string/app_name"
             android:launchMode="singleTask"
-            android:theme="@style/Theme.NovaStreamMobile.Splash"
             android:supportsPictureInPicture="true"
-            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden">
+            android:theme="@style/Theme.MyApplication"
+            android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
+
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
             <!-- Deep Link Support: novastream://anime/{id} and OAuth callbacks -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
+
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="novastream" android:host="anime" />
-                <data android:scheme="novastream" android:host="auth" />
+
+                <data
+                    android:host="anime"
+                    android:scheme="novastream" />
+                <data
+                    android:host="auth"
+                    android:scheme="novastream" />
             </intent-filter>
         </activity>
 

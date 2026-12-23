@@ -128,6 +128,7 @@ object AuthManager {
             FirebaseAuth.getInstance().signInWithCredential(credential).awaitResult()
 
             val updated = refreshState(context)
+            RealtimeCloudSyncManager.startListening(context.applicationContext)
             Result.success(updated)
         } catch (e: ApiException) {
             Log.w(TAG, "Google Sign-In ApiException status=${e.statusCode}: ${e.message}")
@@ -175,6 +176,7 @@ object AuthManager {
     }
 
     suspend fun signOut(context: Context) = withContext(Dispatchers.IO) {
+        RealtimeCloudSyncManager.stopListening()
         try {
             FirebaseAuth.getInstance().signOut()
         } catch (_: Exception) {}

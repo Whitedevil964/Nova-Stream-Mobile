@@ -85,7 +85,12 @@ data class WatchArchetype(
 data class UserStatsState(
     val streak: Int = 0,
     val bestStreak: Int = 0,
+    val streakFreezes: Int = 0,
     val isStreakActiveToday: Boolean = false,
+    val isWeekend2x: Boolean = false,
+    val isVerified: Boolean = false,
+    val xpToNextRank: Int = 0,
+    val isNearMiss: Boolean = false,
     val totalEpisodesWatched: Int = 0,
     val totalSecondsWatched: Double = 0.0,
     val timeWatchedFormatted: String = "0m",
@@ -124,13 +129,17 @@ data class UserStatsState(
 object StatsEngine {
     val RANK_TIERS = listOf(
         RankTier(1, "Academy Student", "🎒", 0),
-        RankTier(2, "Genin", "🌀", 250),
-        RankTier(3, "Chunin", "⚔️", 750),
-        RankTier(4, "Jonin", "⚡", 1800),
-        RankTier(5, "Hashira", "🔥", 3500),
-        RankTier(6, "Phantom Captain", "🗡️", 6500),
-        RankTier(7, "Hokage / Yonko", "👑", 11000),
-        RankTier(8, "Pirate King", "🏴‍☠️", 18000)
+        RankTier(2, "Genin", "🌀", 500),
+        RankTier(3, "Chunin", "⚔️", 1500),
+        RankTier(4, "Jonin", "⚡", 4000),
+        RankTier(5, "Hashira", "🔥", 8500),
+        RankTier(6, "Phantom Captain", "🗡️", 15000),
+        RankTier(7, "Hokage / Yonko", "👑", 25000),
+        RankTier(8, "Pirate King", "🏴‍☠️", 40000),
+        RankTier(9, "Shadow Monarch", "🌑", 55000),
+        RankTier(10, "Soul King", "✨", 70000),
+        RankTier(11, "Celestial Sage", "🌌", 85000),
+        RankTier(12, "Eternal Otaku God", "🏆", 100000)
     )
 
     fun dayKeyOf(timestamp: Long): String {
@@ -160,12 +169,17 @@ object StatsEngine {
         }
         val yesterdayKey = dayKeyOf(yesterdayCal.timeInMillis)
 
-        // Calculate best historical streak
         var bestStreak = 1
         var running = 1
+        var freezesEarned = 0
         for (i in 1 until activeDayMillis.size) {
             val diffDays = ((activeDayMillis[i] - activeDayMillis[i - 1]) / 86_400_000L).toInt()
             if (diffDays == 1) {
+                running++
+                if (running % 7 == 0 && freezesEarned < 2) freezesEarned++
+                if (running > bestStreak) bestStreak = running
+            } else if (diffDays == 2 && freezesEarned > 0) {
+                freezesEarned--
                 running++
                 if (running > bestStreak) bestStreak = running
             } else if (diffDays > 1) {
@@ -174,18 +188,38 @@ object StatsEngine {
         }
 
         val isActiveToday = activeKeys.contains(todayKey)
+        val twoDaysCal = Calendar.getInstance().apply {
+            timeInMillis = nowMillis
+            add(Calendar.DAY_OF_YEAR, -2)
+        }
+        val twoDaysKey = dayKeyOf(twoDaysCal.timeInMillis)
+        val checkCal = Calendar.getInstance().apply { timeInMillis = nowMillis }
         if (!isActiveToday && !activeKeys.contains(yesterdayKey)) {
-            return Triple(0, false, bestStreak)
+            if (activeKeys.contains(twoDaysKey) && freezesEarned > 0) {
+                freezesEarned--
+                checkCal.add(Calendar.DAY_OF_YEAR, -2)
+            } else {
+                return Triple(0, false, bestStreak)
+            }
+        } else if (!isActiveToday) {
+            checkCal.add(Calendar.DAY_OF_YEAR, -1)
         }
 
         var currentStreak = 0
-        val checkCal = Calendar.getInstance().apply { timeInMillis = nowMillis }
-        if (!isActiveToday) {
-            checkCal.add(Calendar.DAY_OF_YEAR, -1)
-        }
-        while (activeKeys.contains(dayKeyOf(checkCal.timeInMillis))) {
-            currentStreak++
-            checkCal.add(Calendar.DAY_OF_YEAR, -1)
+        var freezesLeft = freezesEarned
+        while (true) {
+            if (activeKeys.contains(dayKeyOf(checkCal.timeInMillis))) {
+                currentStreak++
+                checkCal.add(Calendar.DAY_OF_YEAR, -1)
+            } else {
+                val prevCal = (checkCal.clone() as Calendar).apply { add(Calendar.DAY_OF_YEAR, -1) }
+                if (activeKeys.contains(dayKeyOf(prevCal.timeInMillis)) && freezesLeft > 0) {
+                    freezesLeft--
+                    checkCal.add(Calendar.DAY_OF_YEAR, -1)
+                } else {
+                    break
+                }
+            }
         }
 
         return Triple(currentStreak, isActiveToday, maxOf(bestStreak, currentStreak))
@@ -197,19 +231,42 @@ object StatsEngine {
         downloads: List<DownloadEntity>,
         nowMillis: Long = System.currentTimeMillis()
     ): UserStatsState {
-        val uniqueHistory = history.distinctBy { it.videoId }
+        val rawUnique = history.distinctBy { it.videoId }
+
+        // Anti-cheat v2.6.3: detect bulk "Mark All Watched" bursts (3+ eps of same anime with fake 1440s within 10s)
+        val bulkFakeVids = rawUnique
+            .filter { kotlin.math.abs(it.progressTime - 1440f) < 1f && kotlin.math.abs(it.duration - 1440f) < 1f }
+            .groupBy { it.animeId to (it.updatedAt / 10000L) }
+            .values
+            .filter { it.size >= 3 }
+            .flatten()
+            .map { it.videoId }
+            .toSet()
+
+        // Only count episodes with real playback progress (>= 60s) and not bulk-marked
+        val uniqueHistory = rawUnique.filter { it.videoId !in bulkFakeVids && it.progressTime >= 60f }
+
         val timestamps = uniqueHistory.map { it.updatedAt }
         val (streak, isActiveToday, bestStreak) = calculateStreaks(timestamps, nowMillis)
+        val streakFreezes = (bestStreak / 7).coerceAtMost(2)
 
         val fullyWatchedCount = uniqueHistory.count { it.isWatched }
         val inProgressCount = uniqueHistory.size - fullyWatchedCount
         val totalEpisodes = uniqueHistory.size
 
-        val totalSeconds = uniqueHistory.sumOf { item ->
-            when {
-                item.progressTime > 30f -> item.progressTime.toDouble()
-                item.isWatched -> if (item.duration > 60f) item.duration.toDouble() else 1440.0
-                else -> item.progressTime.toDouble()
+        val totalSeconds = uniqueHistory.sumOf { minOf(it.progressTime.toDouble(), 3600.0) }
+        val verifiedWatchedAnimeIds = uniqueHistory.filter { it.isWatched }.map { it.animeId }.toSet()
+        val dayXpCounts = HashMap<String, Int>()
+        var episodesXp = 0
+        for (item in uniqueHistory.sortedBy { it.updatedAt }) {
+            val dk = dayKeyOf(item.updatedAt)
+            val cnt = (dayXpCounts[dk] ?: 0) + 1
+            dayXpCounts[dk] = cnt
+            if (cnt <= 24) {
+                val cal = Calendar.getInstance().apply { timeInMillis = item.updatedAt }
+                val dow = cal.get(Calendar.DAY_OF_WEEK)
+                val mult = if (dow == Calendar.SATURDAY || dow == Calendar.SUNDAY) 2 else 1
+                episodesXp += (if (item.isWatched) 10 else 2) * mult
             }
         }
         val hours = totalSeconds / 3600.0
@@ -223,17 +280,21 @@ object StatsEngine {
             it.status.equals("completed", ignoreCase = true) ||
                 (it.totalEpisodes > 0 && it.watchedEpisodes >= it.totalEpisodes)
         }
+        val verifiedCompletedCount = library.count {
+            (it.status.equals("completed", ignoreCase = true) ||
+                (it.totalEpisodes > 0 && it.watchedEpisodes >= it.totalEpisodes)) &&
+                it.id in verifiedWatchedAnimeIds
+        }
         val watchingCount = library.count { it.status.equals("watching", ignoreCase = true) }
         val planCount = library.count { it.status.equals("plan_to_watch", ignoreCase = true) }
 
         val completedDownloads = downloads.filter { it.status == "COMPLETED" }
         val downloadedMb = completedDownloads.sumOf { it.downloadedBytes } / (1024L * 1024L)
 
-        // XP System (Mid-Hard Progression)
-        val episodesXp = (fullyWatchedCount * 15) + (inProgressCount * 5)
-        val completionsXp = completedCount * 150
-        val streakXp = bestStreak * 50
-        val offlineXp = minOf(completedDownloads.size, 50) * 10
+        // XP System (Mid-Hard Progression — verified playback + Weekend 2x XP)
+        val completionsXp = verifiedCompletedCount * 75
+        val streakXp = bestStreak * 35
+        val offlineXp = minOf(completedDownloads.size, 30) * 5
         val totalXp = episodesXp + completionsXp + streakXp + offlineXp
 
         val rankIdx = RANK_TIERS.indexOfLast { totalXp >= it.minXp }.coerceAtLeast(0)
@@ -650,10 +711,22 @@ object StatsEngine {
             )
         )
 
+        val nowCal = Calendar.getInstance().apply { timeInMillis = nowMillis }
+        val nowDow = nowCal.get(Calendar.DAY_OF_WEEK)
+        val isWeekend2x = nowDow == Calendar.SATURDAY || nowDow == Calendar.SUNDAY
+        val isVerified = bulkFakeVids.isEmpty() && totalEpisodes > 0
+        val xpToNextRank = if (nextRank != null) (nextRank.minXp - totalXp).coerceAtLeast(0) else 0
+        val isNearMiss = nextRank != null && xpProgressFraction >= 0.90f
+
         return UserStatsState(
             streak = streak,
             bestStreak = bestStreak,
+            streakFreezes = streakFreezes,
             isStreakActiveToday = isActiveToday,
+            isWeekend2x = isWeekend2x,
+            isVerified = isVerified,
+            xpToNextRank = xpToNextRank,
+            isNearMiss = isNearMiss,
             totalEpisodesWatched = totalEpisodes,
             totalSecondsWatched = totalSeconds,
             timeWatchedFormatted = timeStr,

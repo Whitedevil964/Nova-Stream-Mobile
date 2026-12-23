@@ -28,8 +28,9 @@ class NovaStreamApp : Application(), ImageLoaderFactory {
         // Initialize Notification Channels
         com.example.novastreammobile.data.notification.NovaStreamNotificationHelper.createNotificationChannels(this)
 
-        // Schedule background check for new anime episodes & app updates
+        // Schedule background check for new anime episodes, streak reminders & app updates
         com.example.novastreammobile.data.sync.NewEpisodeWorker.schedule(this)
+        com.example.novastreammobile.data.sync.StreakReminderWorker.schedule(this)
 
         // Initialize Firebase Analytics, Auth & live presence
         com.example.novastreammobile.data.sync.FirebasePresenceManager.init(this)

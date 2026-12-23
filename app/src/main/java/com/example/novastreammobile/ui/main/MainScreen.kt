@@ -34,16 +34,19 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.novastreammobile.BuildConfig
+import com.example.novastreammobile.data.local.UserPreferences
 import com.example.novastreammobile.theme.NovaTheme
 import com.example.novastreammobile.ui.components.AmbientBackground
 import com.example.novastreammobile.ui.components.NovaBottomNavBar
 import com.example.novastreammobile.ui.components.NovaQuickProfileThemeSheet
 import com.example.novastreammobile.ui.components.NovaTopBar
+import com.example.novastreammobile.ui.components.OnboardingDialog
+import com.example.novastreammobile.ui.components.OnboardingMode
 import com.example.novastreammobile.ui.detail.AnimeDetailScreen
 import kotlinx.coroutines.launch
 import com.example.novastreammobile.ui.discover.DiscoverScreen
 import com.example.novastreammobile.ui.hindi.HindiDetailScreen
-import com.example.novastreammobile.ui.hindi.HindiDubScreen
 import com.example.novastreammobile.ui.library.LibraryScreen
 import com.example.novastreammobile.ui.player.PlayerScreen
 import com.example.novastreammobile.ui.settings.SettingsScreen
@@ -59,6 +62,7 @@ sealed class AppScreen {
         val title: String,
         val episodeNumber: Int,
         val localFilePath: String? = null,
+        val externalSubtitleUri: String? = null,
         val posterUrl: String? = null,
         val initialSeekMs: Long = 0L,
         val alternativeTitle: String? = null
@@ -81,8 +85,8 @@ fun MainScreen(
     val initialDeepLink = com.example.novastreammobile.MainActivity.pendingDeepLink.value
     var currentScreen by remember { mutableStateOf<AppScreen>(initialDeepLink ?: AppScreen.MainFeed) }
     var selectedItem by remember { mutableIntStateOf(0) }
-    val items = listOf("Discover", "Hindi", "Library", "Stats", "Settings")
-    val icons = listOf(Icons.Filled.Home, Icons.Filled.Translate, Icons.AutoMirrored.Filled.List, Icons.Filled.Star, Icons.Filled.Settings)
+    val items = listOf("Discover", "Library", "Stats", "Settings")
+    val icons = listOf(Icons.Filled.Home, Icons.AutoMirrored.Filled.List, Icons.Filled.Star, Icons.Filled.Settings)
 
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
@@ -121,6 +125,27 @@ fun MainScreen(
     var hasPendingUpdateBadge by remember { mutableStateOf(false) }
     val openUpdateCheckRequested by com.example.novastreammobile.MainActivity.openUpdateCheckRequested
 
+    val initialSeenCode = remember { UserPreferences.getLastSeenOnboardingVersionCode(context) }
+    val guestAlreadyAccepted = remember { UserPreferences.getGuestModeAccepted(context) }
+    var showOnboarding by remember {
+        mutableStateOf(initialSeenCode == 0 || initialSeenCode < BuildConfig.VERSION_CODE)
+    }
+    val onboardingMode = remember(initialSeenCode, authState.isSignedIn, guestAlreadyAccepted) {
+        if (initialSeenCode == 0 && !authState.isSignedIn && !guestAlreadyAccepted) OnboardingMode.FIRST_LAUNCH else OnboardingMode.UPDATE
+    }
+
+    if (showOnboarding) {
+        OnboardingDialog(
+            mode = onboardingMode,
+            authState = authState,
+            onCompleted = { showOnboarding = false },
+            onNavigateTab = { tabIdx ->
+                selectedItem = tabIdx
+                currentScreen = AppScreen.MainFeed
+            }
+        )
+    }
+
     // Show cached pending update immediately on launch + check GitHub Releases every launch (5 min cooldown)
     LaunchedEffect(Unit) {
         com.example.novastreammobile.data.sync.AppUpdateManager.getCachedUpdateIfValid(context)?.let {
@@ -145,11 +170,11 @@ fun MainScreen(
         NovaQuickProfileThemeSheet(
             signedInUser = signedInUser,
             onOpenAccountSettings = {
-                selectedItem = 4
+                selectedItem = 3
                 currentScreen = AppScreen.MainFeed
             },
             onOpenStats = {
-                selectedItem = 3
+                selectedItem = 2
                 currentScreen = AppScreen.MainFeed
             },
             onDismiss = { showProfileThemeSheet = false }
@@ -171,15 +196,65 @@ fun MainScreen(
         com.example.novastreammobile.MainActivity.openUpdateCheckRequested.value = false
     }
 
-    availableUpdate?.let { update ->
-        com.example.novastreammobile.ui.components.AppUpdateDialog(
-            update = update,
-            onDismiss = { availableUpdate = null },
-            onSkipVersion = {
-                com.example.novastreammobile.data.local.UserPreferences.setSkippedUpdateVersion(context, update.tagName)
-                availableUpdate = null
-            }
-        )
+    val pendingHandoff by com.example.novastreammobile.data.sync.RealtimeCloudSyncManager.pendingHandoff.collectAsState()
+    val notInPlayer = currentScreen !is AppScreen.Player && currentScreen !is AppScreen.HindiPlayer
+    if (!showOnboarding && notInPlayer) {
+        pendingHandoff?.let { ho ->
+            androidx.compose.material3.AlertDialog(
+                onDismissRequest = {
+                    com.example.novastreammobile.data.sync.RealtimeCloudSyncManager.dismissHandoff()
+                },
+                title = {
+                    androidx.compose.material3.Text("Resume from ${ho.fromDevice.ifBlank { "PC" }}?")
+                },
+                text = {
+                    val mins = ho.position / 60
+                    val secs = ho.position % 60
+                    androidx.compose.material3.Text(
+                        "${ho.animeTitle} • Episode ${ho.episodeNumber} (${mins}:${secs.toString().padStart(2, '0')})"
+                    )
+                },
+                confirmButton = {
+                    androidx.compose.material3.Button(
+                        onClick = {
+                            com.example.novastreammobile.data.sync.RealtimeCloudSyncManager.dismissHandoff()
+                            currentScreen = AppScreen.Player(
+                                animeId = ho.animeId,
+                                title = ho.animeTitle,
+                                episodeNumber = ho.episodeNumber,
+                                localFilePath = null,
+                                posterUrl = ho.poster,
+                                alternativeTitle = ""
+                            )
+                        }
+                    ) {
+                        androidx.compose.material3.Text("Resume Now")
+                    }
+                },
+                dismissButton = {
+                    androidx.compose.material3.TextButton(
+                        onClick = {
+                            com.example.novastreammobile.data.sync.RealtimeCloudSyncManager.dismissHandoff()
+                        }
+                    ) {
+                        androidx.compose.material3.Text("Dismiss")
+                    }
+                }
+            )
+        }
+    }
+
+    if (!showOnboarding) {
+        availableUpdate?.let { update ->
+            com.example.novastreammobile.ui.components.AppUpdateDialog(
+                update = update,
+                onDismiss = { availableUpdate = null },
+                onSkipVersion = {
+                    com.example.novastreammobile.data.local.UserPreferences.setSkippedUpdateVersion(context, update.tagName)
+                    availableUpdate = null
+                }
+            )
+        }
     }
 
     val pendingDeepLink by com.example.novastreammobile.MainActivity.pendingDeepLink
@@ -236,7 +311,7 @@ fun MainScreen(
                         }
                         Button(
                             onClick = {
-                                selectedItem = 2
+                                selectedItem = 1
                                 currentScreen = AppScreen.MainFeed
                             },
                             colors = ButtonDefaults.buttonColors(
@@ -293,7 +368,7 @@ fun MainScreen(
                 is AppScreen.Wrapped -> {
                     WrappedScreen(
                         onClose = {
-                            selectedItem = 3
+                            selectedItem = 2
                             currentScreen = AppScreen.MainFeed
                         }
                     )
@@ -324,6 +399,11 @@ fun MainScreen(
                                 val nextDetail = AppScreen.Detail(nextId, nextTitle, nextPoster)
                                 currentDetailAnime = nextDetail
                                 currentScreen = nextDetail
+                            },
+                            onSwitchToHindi = { hItem ->
+                                val hDetail = AppScreen.HindiDetail(hItem)
+                                currentHindiDetail = hDetail
+                                currentScreen = hDetail
                             }
                         )
                     }
@@ -336,6 +416,7 @@ fun MainScreen(
                             title = screen.title,
                             episodeNumber = screen.episodeNumber,
                             localFilePath = screen.localFilePath,
+                            externalSubtitleUri = screen.externalSubtitleUri,
                             posterUrl = screen.posterUrl,
                             initialSeekMs = screen.initialSeekMs,
                             alternativeTitle = screen.alternativeTitle,
@@ -460,6 +541,11 @@ fun MainScreen(
                                     0 -> DiscoverScreen(
                                         isSearchExpanded = discoverSearchVisible,
                                         onSearchExpandedChange = { discoverSearchVisible = it },
+                                        onOpenHindiItem = { hItem ->
+                                            val hDetail = AppScreen.HindiDetail(hItem)
+                                            currentHindiDetail = hDetail
+                                            currentScreen = hDetail
+                                        },
                                         onAnimeClick = { id, title, image ->
                                             val detail = AppScreen.Detail(
                                                 animeId = id,
@@ -480,14 +566,7 @@ fun MainScreen(
                                             )
                                         }
                                     )
-                                    1 -> HindiDubScreen(
-                                        onAnimeClick = { item ->
-                                            val detail = AppScreen.HindiDetail(item)
-                                            currentHindiDetail = detail
-                                            currentScreen = detail
-                                        }
-                                    )
-                                    2 -> LibraryScreen(
+                                    1 -> LibraryScreen(
                                         onAnimeClick = { id, title, image ->
                                             if (id.startsWith("hindi_")) {
                                                 val cached = com.example.novastreammobile.data.local.UserPreferences.getHindiItemMeta(context, id)
@@ -496,7 +575,7 @@ fun MainScreen(
                                                     currentHindiDetail = hDetail
                                                     currentScreen = hDetail
                                                 } else {
-                                                    selectedItem = 1
+                                                    selectedItem = 0
                                                     currentScreen = AppScreen.MainFeed
                                                 }
                                             } else {
@@ -518,6 +597,16 @@ fun MainScreen(
                                                 localFilePath = path
                                             )
                                         },
+                                        onPlayLocalVideo = { localTitle, videoUri, subUri ->
+                                            currentDetailAnime = null
+                                            currentScreen = AppScreen.Player(
+                                                animeId = "local_media",
+                                                title = localTitle,
+                                                episodeNumber = 1,
+                                                localFilePath = videoUri,
+                                                externalSubtitleUri = subUri
+                                            )
+                                        },
                                         onPlayEpisode = { id, title, ep, poster, seekMs ->
                                             if (id.startsWith("hindi_")) {
                                                 val cached = com.example.novastreammobile.data.local.UserPreferences.getHindiItemMeta(context, id)
@@ -526,7 +615,7 @@ fun MainScreen(
                                                     currentHindiDetail = hDetail
                                                     currentScreen = hDetail
                                                 } else {
-                                                    selectedItem = 1
+                                                    selectedItem = 0
                                                     currentScreen = AppScreen.MainFeed
                                                 }
                                             } else {
@@ -541,7 +630,7 @@ fun MainScreen(
                                             }
                                         }
                                     )
-                                    3 -> StatsScreen(
+                                    2 -> StatsScreen(
                                         onOpenWrapped = {
                                             currentScreen = AppScreen.Wrapped
                                         },
@@ -553,7 +642,7 @@ fun MainScreen(
                                                     currentHindiDetail = hDetail
                                                     currentScreen = hDetail
                                                 } else {
-                                                    selectedItem = 1
+                                                    selectedItem = 0
                                                     currentScreen = AppScreen.MainFeed
                                                 }
                                             } else {
@@ -567,7 +656,7 @@ fun MainScreen(
                                             }
                                         }
                                     )
-                                    4 -> SettingsScreen()
+                                    3 -> SettingsScreen()
                                 }
                             }
                         }

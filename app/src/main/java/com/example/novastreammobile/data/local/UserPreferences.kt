@@ -13,6 +13,7 @@ object UserPreferences {
     private const val KEY_AUTO_SKIP_INTRO = "auto_skip_intro_enabled"
     private const val KEY_WIFI_ONLY_DOWNLOADS = "download_wifi_only_enabled"
     private const val KEY_OLED_MODE = "pure_black_oled_mode_enabled"
+    private const val KEY_ANIME4K_MODE = "inapp_anime4k_upscale_mode"
 
     const val AUDIO_SUB = "ja-JP"
     const val AUDIO_DUB = "en-US"
@@ -609,6 +610,7 @@ object UserPreferences {
 
     // --- v2.0.0 Quality-of-Life & Performance Features (#013, #208, #209, #463, Auto-Rotate) ---
     private const val KEY_SPOILER_FREE_MODE = "spoiler_free_mode"
+    private const val KEY_SHOW_MATURE_HINDI = "show_mature_hindi"
     private const val KEY_SMART_DOWNLOADS = "smart_downloads_enabled"
     private const val KEY_AUTO_DELETE_DOWNLOADS = "auto_delete_downloads_mode"
     private const val KEY_LOW_RAM_MODE = "low_ram_optimization_mode"
@@ -623,6 +625,13 @@ object UserPreferences {
 
     fun setSpoilerFreeMode(context: Context, enabled: Boolean) {
         getPrefs(context).edit().putBoolean(KEY_SPOILER_FREE_MODE, enabled).apply()
+    }
+
+    fun getShowMatureHindi(context: Context): Boolean =
+        getPrefs(context).getBoolean(KEY_SHOW_MATURE_HINDI, false)
+
+    fun setShowMatureHindi(context: Context, enabled: Boolean) {
+        getPrefs(context).edit().putBoolean(KEY_SHOW_MATURE_HINDI, enabled).apply()
     }
 
     fun getSmartDownloadsEnabled(context: Context): Boolean =
@@ -670,6 +679,297 @@ object UserPreferences {
 
     fun setPlayerAutoRotate(context: Context, enabled: Boolean) {
         getPrefs(context).edit().putBoolean(KEY_PLAYER_AUTO_ROTATE, enabled).apply()
+    }
+
+    // --- Custom Profile & Privacy Mode (synced via RTDB /users/$uid/sync_v2/profile) ---
+    private const val KEY_USER_PROFILE_JSON = "user_profile_json"
+
+    data class UserProfilePrefs(
+        val username: String = "",
+        val displayName: String = "",
+        val avatarId: String = "torii",
+        val avatarColor: String = "#A855F7",
+        val avatarUrl: String = "",
+        val bio: String = "",
+        val hidePersonalInfo: Boolean = true,
+        val updatedAt: Long = 0L
+    )
+
+    data class EffectiveProfile(
+        val username: String,
+        val handle: String,
+        val displayName: String,
+        val maskedEmail: String?,
+        val photoUrl: String?,
+        val avatarId: String,
+        val avatarEmoji: String?,
+        val avatarColor: String,
+        val bio: String,
+        val hidePersonalInfo: Boolean
+    )
+
+    val AVATAR_PRESETS: Map<String, String> = mapOf(
+        "torii" to "⛩️",
+        "kitsune" to "🦊",
+        "katana" to "⚔️",
+        "shinobi" to "🥷",
+        "dragon" to "🐉",
+        "sakura" to "🌸",
+        "mecha" to "🤖"
+    )
+
+    fun sanitizeUsername(raw: String): String =
+        raw.trim().removePrefix("@").lowercase().replace(Regex("[^a-z0-9_]"), "").take(20)
+
+    private fun maskEmail(email: String?): String? {
+        val raw = email?.trim().orEmpty()
+        val atIdx = raw.indexOf('@')
+        if (atIdx <= 0) return null
+        return "${raw.first()}***@${raw.substring(atIdx + 1)}"
+    }
+
+    fun getUserProfile(context: Context): UserProfilePrefs {
+        val raw = getPrefs(context).getString(KEY_USER_PROFILE_JSON, null) ?: return UserProfilePrefs()
+        return try {
+            val obj = org.json.JSONObject(raw)
+            UserProfilePrefs(
+                username = sanitizeUsername(obj.optString("username", "")),
+                displayName = obj.optString("displayName", "").trim().take(32),
+                avatarId = obj.optString("avatarId", "torii").ifBlank { "torii" },
+                avatarColor = obj.optString("avatarColor", "#A855F7").ifBlank { "#A855F7" },
+                avatarUrl = obj.optString("avatarUrl", "").trim().take(400),
+                bio = obj.optString("bio", "").trim().take(80),
+                hidePersonalInfo = obj.optBoolean("hidePersonalInfo", true),
+                updatedAt = obj.optLong("updatedAt", 0L)
+            )
+        } catch (_: Exception) {
+            UserProfilePrefs()
+        }
+    }
+
+    fun saveUserProfile(
+        context: Context,
+        profile: UserProfilePrefs,
+        preserveTimestamp: Boolean = false
+    ): UserProfilePrefs {
+        val clean = profile.copy(
+            username = sanitizeUsername(profile.username),
+            displayName = profile.displayName.trim().take(32),
+            bio = profile.bio.trim().take(80),
+            avatarUrl = profile.avatarUrl.trim().take(400),
+            updatedAt = if (preserveTimestamp && profile.updatedAt > 0L) profile.updatedAt else System.currentTimeMillis()
+        )
+        val obj = org.json.JSONObject().apply {
+            put("username", clean.username)
+            put("displayName", clean.displayName)
+            put("avatarId", clean.avatarId)
+            put("avatarColor", clean.avatarColor)
+            put("avatarUrl", clean.avatarUrl)
+            put("bio", clean.bio)
+            put("hidePersonalInfo", clean.hidePersonalInfo)
+            put("updatedAt", clean.updatedAt)
+        }
+        getPrefs(context).edit().putString(KEY_USER_PROFILE_JSON, obj.toString()).apply()
+        return clean
+    }
+
+    fun mergeUserProfileFromCloud(context: Context, map: Map<*, *>): Boolean {
+        val remTs = (map["updatedAt"] as? Number)?.toLong() ?: 0L
+        val local = getUserProfile(context)
+        if (remTs <= local.updatedAt) return false
+        val incoming = UserProfilePrefs(
+            username = (map["username"] as? String).orEmpty(),
+            displayName = (map["displayName"] as? String).orEmpty(),
+            avatarId = (map["avatarId"] as? String).orEmpty().ifBlank { "torii" },
+            avatarColor = (map["avatarColor"] as? String).orEmpty().ifBlank { "#A855F7" },
+            avatarUrl = (map["avatarUrl"] as? String).orEmpty(),
+            bio = (map["bio"] as? String).orEmpty(),
+            hidePersonalInfo = (map["hidePersonalInfo"] as? Boolean) ?: true,
+            updatedAt = remTs
+        )
+        saveUserProfile(context, incoming, preserveTimestamp = true)
+        return true
+    }
+
+    fun resolveEffectiveProfile(
+        context: Context,
+        uid: String,
+        googleDisplayName: String,
+        googleEmail: String,
+        googlePhotoUrl: String?
+    ): EffectiveProfile {
+        val p = getUserProfile(context)
+        val handle = if (p.username.isNotBlank()) "@${p.username}" else if (uid.isNotBlank()) "@otaku_${uid.take(5).lowercase()}" else "@otaku"
+        val effectiveName = if (p.hidePersonalInfo) {
+            p.displayName.ifBlank { handle }
+        } else {
+            p.displayName.ifBlank { if (p.username.isNotBlank()) handle else googleDisplayName.ifBlank { "Otaku" } }
+        }
+        val effectivePhoto: String?
+        val emoji: String?
+        when {
+            p.avatarId == "custom" && p.avatarUrl.startsWith("http") -> {
+                effectivePhoto = p.avatarUrl
+                emoji = null
+            }
+            p.avatarId == "google" && !p.hidePersonalInfo && !googlePhotoUrl.isNullOrBlank() -> {
+                effectivePhoto = googlePhotoUrl
+                emoji = null
+            }
+            p.avatarId == "monogram" -> {
+                effectivePhoto = null
+                val seed = (p.displayName.ifBlank { p.username }).ifBlank { "N" }.trimStart('@')
+                emoji = (seed.firstOrNull() ?: 'N').uppercaseChar().toString()
+            }
+            else -> {
+                effectivePhoto = null
+                emoji = AVATAR_PRESETS[p.avatarId] ?: "⛩️"
+            }
+        }
+        return EffectiveProfile(
+            username = p.username,
+            handle = handle,
+            displayName = effectiveName,
+            maskedEmail = if (p.hidePersonalInfo) maskEmail(googleEmail) else googleEmail.ifBlank { null },
+            photoUrl = effectivePhoto,
+            avatarId = if (p.hidePersonalInfo && p.avatarId == "google") "torii" else p.avatarId,
+            avatarEmoji = emoji,
+            avatarColor = p.avatarColor,
+            bio = p.bio,
+            hidePersonalInfo = p.hidePersonalInfo
+        )
+    }
+
+    // --- First Launch & App Update Onboarding Tracking ---
+    private const val KEY_LAST_SEEN_ONBOARDING_VERSION_CODE = "last_seen_onboarding_version_code"
+    private const val KEY_GUEST_MODE_ACCEPTED = "guest_mode_accepted"
+
+    fun getLastSeenOnboardingVersionCode(context: Context): Int =
+        getPrefs(context).getInt(KEY_LAST_SEEN_ONBOARDING_VERSION_CODE, 0)
+
+    fun setLastSeenOnboardingVersionCode(context: Context, versionCode: Int) {
+        getPrefs(context).edit().putInt(KEY_LAST_SEEN_ONBOARDING_VERSION_CODE, versionCode).apply()
+    }
+
+    fun getGuestModeAccepted(context: Context): Boolean =
+        getPrefs(context).getBoolean(KEY_GUEST_MODE_ACCEPTED, false)
+
+    fun setGuestModeAccepted(context: Context, accepted: Boolean) {
+        getPrefs(context).edit().putBoolean(KEY_GUEST_MODE_ACCEPTED, accepted).apply()
+    }
+
+    // --- Gamification Cosmetics & Rare Drops ---
+    data class RareDropItem(val id: String, val kind: String, val label: String, val emoji: String)
+
+    val RARE_DROP_POOL = listOf(
+        RareDropItem("frame_sakura_drift", "frame", "Sakura Drift Frame", "🌸"),
+        RareDropItem("frame_cyber_pulse", "frame", "Cyber Pulse Frame", "⚡"),
+        RareDropItem("frame_void_monarch", "frame", "Void Monarch Frame", "🌑"),
+        RareDropItem("palette_cyberpunk", "palette", "Cyberpunk Neon Heatmap", "🌆"),
+        RareDropItem("palette_sakura", "palette", "Sakura Pink Heatmap", "🌸"),
+        RareDropItem("palette_hollow_purple", "palette", "Hollow Purple Heatmap", "🔮"),
+        RareDropItem("palette_ember_gold", "palette", "Ember Gold Heatmap", "🔥"),
+        RareDropItem("title_rare_chosen", "title", "RNG Chosen One", "🎲"),
+        RareDropItem("title_night_phantom", "title", "Midnight Phantom", "🌙")
+    )
+
+    private const val KEY_HEATMAP_PALETTE = "heatmap_palette"
+    private const val KEY_EQUIPPED_TITLE = "equipped_title"
+    private const val KEY_UNLOCKED_COSMETICS = "unlocked_cosmetics_json"
+    private const val KEY_RARE_DROP_DAY = "rare_drop_day"
+    private const val KEY_RARE_DROP_ROLLS = "rare_drop_rolls"
+
+    fun getHeatmapPalette(context: Context): String =
+        getPrefs(context).getString(KEY_HEATMAP_PALETTE, "default") ?: "default"
+
+    fun setHeatmapPalette(context: Context, palette: String) {
+        getPrefs(context).edit().putString(KEY_HEATMAP_PALETTE, palette).apply()
+    }
+
+    fun getEquippedTitle(context: Context): String =
+        getPrefs(context).getString(KEY_EQUIPPED_TITLE, "") ?: ""
+
+    fun setEquippedTitle(context: Context, title: String) {
+        getPrefs(context).edit().putString(KEY_EQUIPPED_TITLE, title).apply()
+    }
+
+    fun getUnlockedCosmetics(context: Context): Set<String> {
+        val raw = getPrefs(context).getString(KEY_UNLOCKED_COSMETICS, "[]") ?: "[]"
+        return try {
+            val arr = org.json.JSONArray(raw)
+            (0 until arr.length()).mapNotNull { arr.optString(it).takeIf { s -> s.isNotBlank() } }.toSet()
+        } catch (_: Exception) {
+            emptySet()
+        }
+    }
+
+    fun rollRareDrop(context: Context): RareDropItem? {
+        val today = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date())
+        val prefs = getPrefs(context)
+        val lastDay = prefs.getString(KEY_RARE_DROP_DAY, "")
+        val rolls = if (lastDay == today) prefs.getInt(KEY_RARE_DROP_ROLLS, 0) else 0
+        if (rolls >= 2) return null
+
+        prefs.edit()
+            .putString(KEY_RARE_DROP_DAY, today)
+            .putInt(KEY_RARE_DROP_ROLLS, rolls + 1)
+            .apply()
+
+        if (java.util.Random().nextDouble() > 0.05) return null
+        val unlocked = getUnlockedCosmetics(context)
+        val locked = RARE_DROP_POOL.filter { it.id !in unlocked }
+        if (locked.isEmpty()) return null
+        val chosen = locked.random()
+        val updated = unlocked + chosen.id
+        val arr = org.json.JSONArray().apply { updated.forEach { put(it) } }
+        prefs.edit().putString(KEY_UNLOCKED_COSMETICS, arr.toString()).apply()
+        return chosen
+    }
+
+    // --- Custom Theme Maker ---
+    data class CustomThemeSpec(
+        val primaryHex: String = "#8B5CF6",
+        val secondaryHex: String = "#EC4899",
+        val bgHex: String = "#090910",
+        val surfaceHex: String = "#12121D",
+        val isLight: Boolean = false
+    )
+
+    private const val KEY_CUSTOM_THEME_JSON = "custom_theme_json"
+
+    fun getCustomThemeSpec(context: Context): CustomThemeSpec {
+        val raw = getPrefs(context).getString(KEY_CUSTOM_THEME_JSON, null) ?: return CustomThemeSpec()
+        return try {
+            val obj = org.json.JSONObject(raw)
+            CustomThemeSpec(
+                primaryHex = obj.optString("primary", "#8B5CF6").takeIf { it.startsWith("#") && it.length == 7 } ?: "#8B5CF6",
+                secondaryHex = obj.optString("secondary", "#EC4899").takeIf { it.startsWith("#") && it.length == 7 } ?: "#EC4899",
+                bgHex = obj.optString("bg", "#090910").takeIf { it.startsWith("#") && it.length == 7 } ?: "#090910",
+                surfaceHex = obj.optString("surface", "#12121D").takeIf { it.startsWith("#") && it.length == 7 } ?: "#12121D",
+                isLight = obj.optBoolean("isLight", false)
+            )
+        } catch (_: Exception) {
+            CustomThemeSpec()
+        }
+    }
+
+    fun setCustomThemeSpec(context: Context, spec: CustomThemeSpec) {
+        val json = org.json.JSONObject().apply {
+            put("primary", spec.primaryHex)
+            put("secondary", spec.secondaryHex)
+            put("bg", spec.bgHex)
+            put("surface", spec.surfaceHex)
+            put("isLight", spec.isLight)
+        }.toString()
+        getPrefs(context).edit().putString(KEY_CUSTOM_THEME_JSON, json).apply()
+    }
+
+    fun getAnime4KMode(context: Context): String {
+        return getPrefs(context).getString(KEY_ANIME4K_MODE, "crisp") ?: "crisp"
+    }
+
+    fun setAnime4KMode(context: Context, mode: String) {
+        getPrefs(context).edit().putString(KEY_ANIME4K_MODE, mode).apply()
     }
 }
 

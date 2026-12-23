@@ -46,6 +46,7 @@ import java.util.*
 fun LibraryScreen(
     onAnimeClick: (id: String, title: String, image: String) -> Unit,
     onPlayOffline: (animeId: String, title: String, episodeNumber: Int, filePath: String) -> Unit = { _: String, _: String, _: Int, _: String -> },
+    onPlayLocalVideo: (title: String, videoUri: String, subUri: String?) -> Unit = { _: String, _: String, _: String? -> },
     onPlayEpisode: (animeId: String, title: String, episodeNumber: Int, posterUrl: String?, startPositionMs: Long) -> Unit = { _: String, _: String, _: Int, _: String?, _: Long -> },
     viewModel: LibraryViewModel = androidx.lifecycle.viewmodel.compose.viewModel()
 ) {
@@ -67,6 +68,37 @@ fun LibraryScreen(
 
     var showClearHistoryDialog by remember { mutableStateOf(false) }
     var showDeleteAllDownloadsDialog by remember { mutableStateOf(false) }
+    var showLocalMediaDialog by remember { mutableStateOf(false) }
+    var pickedLocalVideoUri by remember { mutableStateOf<android.net.Uri?>(null) }
+    var pickedLocalSubUri by remember { mutableStateOf<android.net.Uri?>(null) }
+
+    val videoPickerLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+        contract = androidx.activity.result.contract.ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            try {
+                context.contentResolver.takePersistableUriPermission(
+                    uri,
+                    android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION
+                )
+            } catch (_: Exception) {}
+            pickedLocalVideoUri = uri
+        }
+    }
+
+    val subPickerLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+        contract = androidx.activity.result.contract.ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            try {
+                context.contentResolver.takePersistableUriPermission(
+                    uri,
+                    android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION
+                )
+            } catch (_: Exception) {}
+            pickedLocalSubUri = uri
+        }
+    }
     var statusMenuAnime by remember { mutableStateOf<AnimeEntity?>(null) }
     var contextMenuTarget by remember { mutableStateOf<AnimeContextMenuTarget?>(null) }
 
@@ -157,22 +189,105 @@ fun LibraryScreen(
                 1 -> filteredDownloads.size
                 else -> filteredHistory.size
             }
-            Surface(
-                shape = RoundedCornerShape(99.dp),
-                color = colors.primaryContainer
-            ) {
-                Text(
-                    text = when (selectedTab) {
-                        0 -> "$activeTabCount saved"
-                        1 -> "$activeTabCount files"
-                        else -> "$activeTabCount sessions"
-                    },
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = colors.onPrimaryContainer
-                )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Surface(
+                    shape = RoundedCornerShape(99.dp),
+                    color = colors.surfaceContainerHigh,
+                    modifier = Modifier.clickable { showLocalMediaDialog = true }
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.FolderOpen,
+                            contentDescription = "Open Local Video",
+                            tint = colors.primary,
+                            modifier = Modifier.size(14.dp)
+                        )
+                        Text(
+                            text = "Local",
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = colors.onSurface
+                        )
+                    }
+                }
+                Surface(
+                    shape = RoundedCornerShape(99.dp),
+                    color = colors.primaryContainer
+                ) {
+                    Text(
+                        text = when (selectedTab) {
+                            0 -> "$activeTabCount saved"
+                            1 -> "$activeTabCount files"
+                            else -> "$activeTabCount sessions"
+                        },
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = colors.onPrimaryContainer
+                    )
+                }
             }
+        }
+
+        if (showLocalMediaDialog) {
+            AlertDialog(
+                onDismissRequest = { showLocalMediaDialog = false },
+                title = { Text("Open Local Video + Subtitles") },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text(
+                            text = "Pick any .mp4 / .mkv video from your phone and optionally attach external .srt or .ass subtitles.",
+                            fontSize = 12.sp,
+                            color = colors.onSurfaceVariant
+                        )
+                        OutlinedButton(
+                            onClick = { videoPickerLauncher.launch(arrayOf("video/*")) },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                text = pickedLocalVideoUri?.lastPathSegment?.substringAfterLast('/')
+                                    ?: "Choose Video (.mp4 / .mkv)",
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        OutlinedButton(
+                            onClick = { subPickerLauncher.launch(arrayOf("*/*")) },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                text = pickedLocalSubUri?.lastPathSegment?.substringAfterLast('/')
+                                    ?: "Optional Subtitle (.srt / .ass)",
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                },
+                confirmButton = {
+                    Button(
+                        enabled = pickedLocalVideoUri != null,
+                        onClick = {
+                            val vUri = pickedLocalVideoUri ?: return@Button
+                            val title = vUri.lastPathSegment?.substringAfterLast('/')
+                                ?.substringBeforeLast('.') ?: "Local Video"
+                            showLocalMediaDialog = false
+                            onPlayLocalVideo(title, vUri.toString(), pickedLocalSubUri?.toString())
+                        }
+                    ) {
+                        Text("Play")
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showLocalMediaDialog = false }) {
+                        Text("Cancel")
+                    }
+                }
+            )
         }
 
         Spacer(modifier = Modifier.height(10.dp))

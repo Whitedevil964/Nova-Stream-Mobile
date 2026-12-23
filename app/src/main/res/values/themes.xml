@@ -8,4 +8,6 @@
         <item name="windowSplashScreenAnimatedIcon">@drawable/ic_novastream_logo</item>
         <item name="postSplashScreenTheme">@style/Theme.NovaStreamMobile</item>
     </style>
+
+    <style name="Theme.MyApplication" parent="android:Theme.Material.Light.NoActionBar" />
 </resources>

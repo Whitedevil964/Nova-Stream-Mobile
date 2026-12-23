@@ -126,6 +126,9 @@ fun SettingsScreen() {
     var spoilerFreeMode by remember {
         mutableStateOf(UserPreferences.getSpoilerFreeMode(context))
     }
+    var showMatureHindi by remember {
+        mutableStateOf(UserPreferences.getShowMatureHindi(context))
+    }
     var lowRamMode by remember {
         mutableStateOf(UserPreferences.getLowRamMode(context))
     }
@@ -178,6 +181,12 @@ fun SettingsScreen() {
     var isCloudBusy by remember { mutableStateOf(false) }
     var isSigningIn by remember { mutableStateOf(false) }
     var showDriveRestoreDialog by remember { mutableStateOf(false) }
+    var showProfileEditorDialog by remember { mutableStateOf(false) }
+    var userProfile by remember { mutableStateOf(UserPreferences.getUserProfile(context)) }
+    val rtCloudStatus by com.example.novastreammobile.data.sync.RealtimeCloudSyncManager.status.collectAsState()
+    LaunchedEffect(rtCloudStatus.lastSyncAt) {
+        userProfile = UserPreferences.getUserProfile(context)
+    }
     var showSyncCodeImportDialog by remember { mutableStateOf(false) }
     var syncCodeInput by remember { mutableStateOf("") }
     var pendingDriveAction by remember { mutableStateOf<String?>(null) }
@@ -330,6 +339,166 @@ fun SettingsScreen() {
                 UserPreferences.setLastCloudBackupSummary(context, lastCloudBackupSummary)
             }
         }
+    }
+
+    if (showProfileEditorDialog) {
+        var editUsername by remember { mutableStateOf(userProfile.username) }
+        var editName by remember { mutableStateOf(userProfile.displayName) }
+        var editBio by remember { mutableStateOf(userProfile.bio) }
+        var editAvatarId by remember { mutableStateOf(userProfile.avatarId) }
+        var editColor by remember { mutableStateOf(userProfile.avatarColor) }
+        var editHidePersonal by remember { mutableStateOf(userProfile.hidePersonalInfo) }
+        val avatarChoices = listOf(
+            "torii" to "⛩️ Torii",
+            "kitsune" to "🦊 Kitsune",
+            "katana" to "⚔️ Ronin",
+            "shinobi" to "🥷 Shinobi",
+            "dragon" to "🐉 Dragon",
+            "sakura" to "🌸 Sakura",
+            "mecha" to "🤖 Mecha",
+            "monogram" to "Aa Initial"
+        )
+        val colorChoices = listOf("#A855F7", "#FB7185", "#06B6D4", "#F59E0B", "#10B981", "#6366F1")
+
+        AlertDialog(
+            onDismissRequest = { showProfileEditorDialog = false },
+            containerColor = colors.surfaceContainerLow,
+            title = { Text("Profile & Privacy", fontWeight = FontWeight.Bold, color = colors.onSurface) },
+            text = {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    OutlinedTextField(
+                        value = editUsername,
+                        onValueChange = { editUsername = UserPreferences.sanitizeUsername(it) },
+                        label = { Text("Username (@handle)") },
+                        placeholder = { Text("shadow_otaku") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = editName,
+                        onValueChange = { editName = it.take(32) },
+                        label = { Text("Display Nickname") },
+                        placeholder = { Text("Crimson Hashira") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = editBio,
+                        onValueChange = { editBio = it.take(80) },
+                        label = { Text("Bio / Tagline") },
+                        placeholder = { Text("Watching Sub & Dub") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Text("Avatar Preset", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = colors.onSurfaceVariant)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        avatarChoices.forEach { (id, label) ->
+                            val selected = editAvatarId == id
+                            FilterChip(
+                                selected = selected,
+                                onClick = { editAvatarId = id },
+                                label = { Text(label, fontSize = 12.sp) }
+                            )
+                        }
+                        if (!editHidePersonal) {
+                            FilterChip(
+                                selected = editAvatarId == "google",
+                                onClick = { editAvatarId = "google" },
+                                label = { Text("Google Photo", fontSize = 12.sp) }
+                            )
+                        }
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("Accent:", fontSize = 12.sp, color = colors.onSurfaceVariant)
+                        colorChoices.forEach { hex ->
+                            val parsedColor = try {
+                                Color(android.graphics.Color.parseColor(hex))
+                            } catch (_: Exception) {
+                                colors.primary
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .size(if (editColor == hex) 26.dp else 22.dp)
+                                    .clip(CircleShape)
+                                    .background(parsedColor)
+                                    .border(
+                                        width = if (editColor == hex) 2.5.dp else 0.dp,
+                                        color = Color.White,
+                                        shape = CircleShape
+                                    )
+                                    .clickable { editColor = hex }
+                            )
+                        }
+                    }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                editHidePersonal = !editHidePersonal
+                                if (editHidePersonal && editAvatarId == "google") editAvatarId = "torii"
+                            },
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Hide Personal Info", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = colors.onSurface)
+                            Text("Masks real Google name, email & photo everywhere", fontSize = 11.sp, color = colors.onSurfaceVariant)
+                        }
+                        Switch(
+                            checked = editHidePersonal,
+                            onCheckedChange = { next ->
+                                editHidePersonal = next
+                                if (next && editAvatarId == "google") editAvatarId = "torii"
+                            }
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        val saved = UserPreferences.saveUserProfile(
+                            context,
+                            userProfile.copy(
+                                username = editUsername,
+                                displayName = editName,
+                                bio = editBio,
+                                avatarId = editAvatarId,
+                                avatarColor = editColor,
+                                hidePersonalInfo = editHidePersonal
+                            )
+                        )
+                        userProfile = saved
+                        com.example.novastreammobile.data.sync.RealtimeCloudSyncManager.pushProfileUpdate(saved)
+                        StatsLeaderboardManager.updateLeaderboardProfileIfPresent(context)
+                        showProfileEditorDialog = false
+                        Toast.makeText(context, "Profile saved & synced!", Toast.LENGTH_SHORT).show()
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = colors.primary, contentColor = colors.onPrimary)
+                ) {
+                    Text("Save & Sync", fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showProfileEditorDialog = false }) {
+                    Text("Cancel", color = colors.onSurfaceVariant)
+                }
+            }
+        )
     }
 
     if (showDriveRestoreDialog) {
@@ -961,6 +1130,43 @@ fun SettingsScreen() {
                 }
 
                 listOf(
+                    "v2.6.5 — Arc Timeline, Filler Badges & Live Countdowns" to listOf(
+                        "• Arc Timeline pills (East Blue, Alabasta, Marineford, Wano, etc.) + CANON / MIXED / FILLER episode badges & Skip Fillers toggle",
+                        "• Live '⏱ Ep N in Xd Xh' countdown badges on airing cards, Weekly Schedule & Anime Detail headers",
+                        "• Dedicated What's New screen on updates separate from the 4-step new-user setup tour"
+                    ),
+                    "v2.6.4 — Unified Discover + Hindi Dub & 18+ Toggle" to listOf(
+                        "• Merged Hindi Dub directly into Discover alongside the 'Newly Dubbed in Hindi' shelf & Anime Detail cross-links",
+                        "• Added Series / Movies / 18+ Mature filters inside Hindi Dub with a Settings toggle (default OFF)"
+                    ),
+                    "v2.6.3 — Season 2 Leaderboard Reset & Stricter Anti-Cheat" to listOf(
+                        "• Fresh Season 2 Leaderboard (leaderboard_v2) clearing legacy inflated scores",
+                        "• Stricter 5-minute real playback verification, 24 eps/day XP cap & upper-bound sanity checks"
+                    ),
+                    "v2.6.2 — 4 New Anime Themes & Custom Theme Studio" to listOf(
+                        "• Added Shadow Monarch, Sakura Blossom, Cyberpunk Neon, and Nichirin Gold presets",
+                        "• Added Custom Theme Studio so you can craft your own live palette across PC & Mobile"
+                    ),
+                    "v2.6.1 — Verified Anti-Cheat XP, 100K Ranks & Rare Drops" to listOf(
+                        "• Anti-cheat XP & leaderboard verification (manual Mark Watched no longer farms XP or hours)",
+                        "• Mid-Hard 12-tier rank ladder up to 100,000 XP (Eternal Otaku God)",
+                        "• 5% Rare Drop cosmetics, Streak Freezes, Weekend 2x XP, Near-Miss Discover bar, Heatmap Palettes & Streak Reminder alerts"
+                    ),
+                    "v2.6.0 — Watch Party, Local Subtitles & 1-Tap Handoff" to listOf(
+                        "• Live Watch Party Rooms with 6-char codes, @username chat & synced Play/Pause/Seek across PC & Mobile",
+                        "• Open Local Video (.mp4/.mkv) with external .srt/.ass/.vtt subtitles in Library",
+                        "• Active 1-tap Send to PC / Resume from PC handoff right inside the player"
+                    ),
+                    "v2.5.1 — Polished In-App Updater & Clean Release Notes" to listOf(
+                        "• Redesigned Update Available dialog with formatted release notes (no raw Markdown)",
+                        "• Prevented update popup from overlapping first-launch & update onboarding"
+                    ),
+                    "v2.5.0 — Torii Emblem, Collage Onboarding & Cloud Profiles" to listOf(
+                        "• New signature Torii gate app icon, splash logo & monochrome themed icon",
+                        "• Full-screen animated anime poster collage onboarding & What's New tour",
+                        "• Live first-run Theme & Audio setup plus Google Sign-In or Guest mode",
+                        "• Cross-device sync across NovaStream PC, Mobile & nova-stream.app with custom @username privacy profiles"
+                    ),
                     "v2.0.0 — Vivid Prism Redesign, Wrapped & Cloud Sync" to listOf(
                         "• 6 Stitch Color Themes + Pure OLED Black mode with live switching",
                         "• Hold any anime tile for desktop-style quick shortcuts (Play, Details, Watchlist, Download, Share)",
@@ -1716,7 +1922,7 @@ fun SettingsScreen() {
                             Column(modifier = Modifier.weight(1f)) {
                                 Text("Sign in with Google", color = colors.onSurface, fontWeight = FontWeight.Bold, fontSize = 15.5.sp)
                                 Text(
-                                    "Save your watchlist & history to Google Drive and join the leaderboard",
+                                    "Automatically sync Continue Watching & Watchlist across Mobile, PC, and Web",
                                     color = colors.onSurfaceVariant,
                                     fontSize = 12.sp
                                 )
@@ -1746,6 +1952,18 @@ fun SettingsScreen() {
                         }
                     }
                 } else {
+                    val effectiveProf = UserPreferences.resolveEffectiveProfile(
+                        context = context,
+                        uid = authState.uid,
+                        googleDisplayName = authState.displayName,
+                        googleEmail = authState.email,
+                        googlePhotoUrl = authState.photoUrl
+                    )
+                    val ringColor = try {
+                        Color(android.graphics.Color.parseColor(effectiveProf.avatarColor))
+                    } catch (_: Exception) {
+                        colors.primary
+                    }
                     Column {
                         Row(
                             modifier = Modifier
@@ -1754,34 +1972,56 @@ fun SettingsScreen() {
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
-                            if (!authState.photoUrl.isNullOrBlank()) {
+                            if (!effectiveProf.photoUrl.isNullOrBlank()) {
                                 AsyncImage(
-                                    model = authState.photoUrl,
-                                    contentDescription = authState.displayName,
+                                    model = effectiveProf.photoUrl,
+                                    contentDescription = effectiveProf.displayName,
                                     contentScale = ContentScale.Crop,
                                     modifier = Modifier
                                         .size(44.dp)
                                         .clip(CircleShape)
+                                        .border(2.dp, ringColor, CircleShape)
                                 )
                             } else {
                                 Box(
                                     modifier = Modifier
                                         .size(44.dp)
                                         .clip(CircleShape)
-                                        .background(colors.primaryContainer),
+                                        .background(ringColor.copy(alpha = 0.22f))
+                                        .border(2.dp, ringColor, CircleShape),
                                     contentAlignment = Alignment.Center
                                 ) {
-                                    Icon(Icons.Filled.Person, contentDescription = null, tint = colors.onPrimaryContainer)
+                                    Text(
+                                        text = effectiveProf.avatarEmoji ?: "⛩️",
+                                        fontSize = 20.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = colors.onSurface
+                                    )
                                 }
                             }
 
                             Column(modifier = Modifier.weight(1f)) {
-                                Text(authState.displayName, color = colors.onSurface, fontWeight = FontWeight.Bold, fontSize = 15.sp)
                                 Text(
-                                    text = if (lastCloudBackupTs > 0L) {
-                                        "Synced ${formatSyncTime(lastCloudBackupTs)}${if (lastCloudBackupSummary.isNotBlank()) " · $lastCloudBackupSummary" else ""}"
-                                    } else authState.email.ifBlank { "Google Drive Ready" },
-                                    color = if (lastCloudBackupTs > 0L) colors.tertiary else colors.onSurfaceVariant,
+                                    text = "${effectiveProf.displayName}  ${effectiveProf.handle}",
+                                    color = colors.onSurface,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 15.sp,
+                                    maxLines = 1
+                                )
+                                val subtitleInfo = when {
+                                    rtCloudStatus.permissionDenied -> "RTDB /users rule needed for live sync"
+                                    rtCloudStatus.lastSyncAt > 0L -> "Auto-Sync Live · ${formatSyncTime(rtCloudStatus.lastSyncAt)}"
+                                    rtCloudStatus.active -> "Auto-Sync Active · ${if (effectiveProf.hidePersonalInfo) "Privacy On" else (effectiveProf.maskedEmail ?: "Google")}"
+                                    lastCloudBackupTs > 0L -> "Synced ${formatSyncTime(lastCloudBackupTs)}"
+                                    else -> if (effectiveProf.hidePersonalInfo) "Personal info hidden" else (effectiveProf.maskedEmail ?: "Google Account Ready")
+                                }
+                                Text(
+                                    text = subtitleInfo,
+                                    color = when {
+                                        rtCloudStatus.permissionDenied -> colors.error
+                                        rtCloudStatus.active || lastCloudBackupTs > 0L -> colors.tertiary
+                                        else -> colors.onSurfaceVariant
+                                    },
                                     fontSize = 11.5.sp,
                                     fontWeight = FontWeight.Medium
                                 )
@@ -1802,11 +2042,31 @@ fun SettingsScreen() {
                         HorizontalDivider(color = colors.outlineVariant)
 
                         SettingActionRow(
+                            icon = Icons.Filled.Person,
+                            iconTint = colors.primary,
+                            title = "Customize Profile & Privacy",
+                            subtitle = "${effectiveProf.handle} · ${if (userProfile.hidePersonalInfo) "Google email & photo hidden" else "Google info visible"}",
+                            onClick = { showProfileEditorDialog = true }
+                        )
+
+                        HorizontalDivider(color = colors.outlineVariant)
+
+                        SettingActionRow(
                             icon = Icons.Filled.CloudUpload,
                             iconTint = colors.primary,
                             title = if (isCloudBusy) "Backing up to Drive..." else "Back Up Now to Google Drive",
                             subtitle = "Saves library, history, XP & theme privately",
                             onClick = { if (!isCloudBusy) runDriveBackup() }
+                        )
+
+                        HorizontalDivider(color = colors.outlineVariant)
+
+                        SettingActionRow(
+                            icon = Icons.Filled.Person,
+                            iconTint = colors.primary,
+                            title = "Customize Profile & Privacy",
+                            subtitle = "${effectiveProf.handle} · ${if (userProfile.hidePersonalInfo) "Google email & photo hidden" else "Google info visible"}",
+                            onClick = { showProfileEditorDialog = true }
                         )
 
                         HorizontalDivider(color = colors.outlineVariant)
@@ -1923,6 +2183,78 @@ fun SettingsScreen() {
                         }
                     }
 
+                    if (NovaThemeState.preset == com.example.novastreammobile.theme.NovaThemePreset.CUSTOM) {
+                        val spec = NovaThemeState.customSpec
+                        val accentSwatches = listOf("#8B5CF6", "#EC4899", "#E11D48", "#38BDF8", "#10B981", "#F59E0B", "#EF4444", "#A855F7")
+                        val bgSwatches = listOf("#090910", "#05070D", "#120A14", "#0A120E", "#120E0A", "#F8F7FC")
+                        val surfSwatches = listOf("#12121D", "#0E1424", "#1D101E", "#12211A", "#1E1610", "#FFFFFF")
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = colors.surfaceContainer,
+                            border = BorderStroke(1.dp, colors.outlineVariant)
+                        ) {
+                            Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Text("Custom Theme Studio", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = colors.onSurface)
+                                Text("Primary Accent", fontSize = 11.sp, color = colors.onSurfaceVariant)
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    accentSwatches.forEach { hex ->
+                                        val col = Color(android.graphics.Color.parseColor(hex))
+                                        val sel = spec.primaryHex.equals(hex, ignoreCase = true)
+                                        Box(
+                                            modifier = Modifier
+                                                .size(26.dp)
+                                                .clip(CircleShape)
+                                                .background(col)
+                                                .border(if (sel) 2.5.dp else 1.dp, if (sel) Color.White else colors.outlineVariant, CircleShape)
+                                                .clickable {
+                                                    NovaThemeState.updateCustomTheme(context, spec.copy(primaryHex = hex))
+                                                }
+                                        )
+                                    }
+                                }
+                                Text("Secondary Accent", fontSize = 11.sp, color = colors.onSurfaceVariant)
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    accentSwatches.forEach { hex ->
+                                        val col = Color(android.graphics.Color.parseColor(hex))
+                                        val sel = spec.secondaryHex.equals(hex, ignoreCase = true)
+                                        Box(
+                                            modifier = Modifier
+                                                .size(26.dp)
+                                                .clip(CircleShape)
+                                                .background(col)
+                                                .border(if (sel) 2.5.dp else 1.dp, if (sel) Color.White else colors.outlineVariant, CircleShape)
+                                                .clickable {
+                                                    NovaThemeState.updateCustomTheme(context, spec.copy(secondaryHex = hex))
+                                                }
+                                        )
+                                    }
+                                }
+                                Text("Background & Surface", fontSize = 11.sp, color = colors.onSurfaceVariant)
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    bgSwatches.forEachIndexed { idx, hex ->
+                                        val col = Color(android.graphics.Color.parseColor(hex))
+                                        val surfHex = surfSwatches[idx]
+                                        val isLightBg = idx == bgSwatches.lastIndex
+                                        val sel = spec.bgHex.equals(hex, ignoreCase = true)
+                                        Box(
+                                            modifier = Modifier
+                                                .size(26.dp)
+                                                .clip(CircleShape)
+                                                .background(col)
+                                                .border(if (sel) 2.5.dp else 1.dp, if (sel) colors.primary else colors.outlineVariant, CircleShape)
+                                                .clickable {
+                                                    NovaThemeState.updateCustomTheme(
+                                                        context,
+                                                        spec.copy(bgHex = hex, surfaceHex = surfHex, isLight = isLightBg)
+                                                    )
+                                                }
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+
                     if (!NovaThemeState.preset.isLight) {
                         HorizontalDivider(color = colors.outlineVariant)
                         SettingSwitchRow(
@@ -1969,6 +2301,16 @@ fun SettingsScreen() {
                         subtitle = "Seek jump (${seekDuration}s), Auto-Skip, subtitle styling",
                         badgeText = if (autoSkipIntro) "Auto-Skip" else "Custom",
                         onClick = { showPlayerSubtitlesSheet = true }
+                    )
+                    HorizontalDivider(color = colors.outlineVariant)
+                    SettingSwitchRow(
+                        title = "Show 18+ / Mature Hindi Content",
+                        subtitle = "Shows the 18+ filter & mature titles in Hindi Dub (default off)",
+                        checked = showMatureHindi,
+                        onCheckedChange = {
+                            showMatureHindi = it
+                            UserPreferences.setShowMatureHindi(context, it)
+                        }
                     )
                 }
             }

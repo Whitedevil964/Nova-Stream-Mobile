@@ -24,7 +24,13 @@ enum class LeaderboardSort(val field: String, val label: String) {
 data class LeaderboardEntry(
     val uid: String = "",
     val displayName: String = "Watcher",
+    val username: String = "",
+    val handle: String = "",
     val photoUrl: String? = null,
+    val avatarId: String = "torii",
+    val avatarEmoji: String? = null,
+    val avatarColor: String = "#A855F7",
+    val bio: String = "",
     val xp: Int = 0,
     val rankLevel: Int = 1,
     val rankTitle: String = "Academy Student",
@@ -37,6 +43,7 @@ data class LeaderboardEntry(
     val topGenre: String = "",
     val topAnime: String = "",
     val archetypeTitle: String = "",
+    val verified: Boolean = false,
     val updatedAt: Long = 0L
 )
 
@@ -46,7 +53,7 @@ data class LeaderboardEntry(
  */
 object StatsLeaderboardManager {
     private const val TAG = "StatsLeaderboard"
-    private const val NODE_LEADERBOARD = "leaderboard"
+    private const val NODE_LEADERBOARD = "leaderboard_v2"
 
     @Volatile
     private var lastSyncedSignature: String? = null
@@ -70,27 +77,44 @@ object StatsLeaderboardManager {
             val topAnime = stats.topWatchedAnime.firstOrNull()?.title ?: ""
             val hours = ((stats.totalSecondsWatched / 3600.0) * 10.0).toInt() / 10.0
 
-            val sig = "${auth.uid}|${auth.displayName}|${stats.xpBreakdown.totalXp}|${stats.totalEpisodesWatched}|${stats.streak}|${stats.bestStreak}|${stats.completedAnimeCount}|$topGenre"
+            val effective = UserPreferences.resolveEffectiveProfile(
+                context = appCtx,
+                uid = auth.uid,
+                googleDisplayName = auth.displayName,
+                googleEmail = auth.email,
+                googlePhotoUrl = auth.photoUrl
+            )
+            val sig = "${auth.uid}|${effective.displayName}|${effective.handle}|${effective.avatarId}|${effective.photoUrl}|${stats.xpBreakdown.totalXp}|${stats.totalEpisodesWatched}|${stats.streak}|${stats.bestStreak}|${stats.completedAnimeCount}|$topGenre"
             if (!force && sig == lastSyncedSignature) {
                 return@withContext Result.success(Unit)
             }
 
+            val maxPossibleXp = stats.totalEpisodesWatched * 25 + stats.completedAnimeCount * 75 + stats.bestStreak * 35 + 150
+            val safeXp = minOf(stats.xpBreakdown.totalXp, maxPossibleXp)
+            val safeHours = minOf(hours, ((stats.totalEpisodesWatched * 0.65 + 0.5) * 10.0).toInt() / 10.0)
             val payload = mapOf<String, Any?>(
                 "uid" to auth.uid,
-                "displayName" to auth.displayName.take(36),
-                "photoUrl" to auth.photoUrl,
-                "xp" to stats.xpBreakdown.totalXp,
+                "displayName" to effective.displayName.take(36),
+                "username" to effective.username,
+                "handle" to effective.handle,
+                "photoUrl" to effective.photoUrl,
+                "avatarId" to effective.avatarId,
+                "avatarEmoji" to effective.avatarEmoji,
+                "avatarColor" to effective.avatarColor,
+                "bio" to effective.bio.take(80),
+                "xp" to safeXp,
                 "rankLevel" to stats.currentRank.level,
                 "rankTitle" to stats.currentRank.title,
                 "rankEmoji" to stats.currentRank.emoji,
                 "totalEpisodes" to stats.totalEpisodesWatched,
-                "hoursWatched" to hours,
+                "hoursWatched" to safeHours,
                 "currentStreak" to stats.streak,
                 "bestStreak" to stats.bestStreak,
                 "completedCount" to stats.completedAnimeCount,
                 "topGenre" to topGenre.take(28),
                 "topAnime" to topAnime.take(48),
-                "archetypeTitle" to stats.archetype.title,
+                "archetypeTitle" to (com.example.novastreammobile.data.local.UserPreferences.getEquippedTitle(context).ifBlank { stats.archetype.title }),
+                "verified" to stats.isVerified,
                 "updatedAt" to System.currentTimeMillis()
             )
 
@@ -110,6 +134,36 @@ object StatsLeaderboardManager {
         } catch (e: Exception) {
             Log.w(TAG, "Leaderboard sync skipped: ${e.message}")
             Result.failure(e)
+        }
+    }
+
+    fun updateLeaderboardProfileIfPresent(context: Context) {
+        val appCtx = context.applicationContext
+        val auth = AuthManager.refreshState(appCtx)
+        if (!auth.isSignedIn || auth.uid.isBlank()) return
+        val ref = FirebaseDatabase.getInstance().getReference(NODE_LEADERBOARD).child(auth.uid)
+        ref.get().addOnSuccessListener { snap ->
+            if (!snap.exists()) return@addOnSuccessListener
+            val effective = UserPreferences.resolveEffectiveProfile(
+                context = appCtx,
+                uid = auth.uid,
+                googleDisplayName = auth.displayName,
+                googleEmail = auth.email,
+                googlePhotoUrl = auth.photoUrl
+            )
+            val updates = mapOf<String, Any?>(
+                "displayName" to effective.displayName.take(36),
+                "username" to effective.username,
+                "handle" to effective.handle,
+                "photoUrl" to effective.photoUrl,
+                "avatarId" to effective.avatarId,
+                "avatarEmoji" to effective.avatarEmoji,
+                "avatarColor" to effective.avatarColor,
+                "bio" to effective.bio.take(80),
+                "updatedAt" to System.currentTimeMillis()
+            )
+            ref.updateChildren(updates)
+            lastSyncedSignature = null
         }
     }
 
@@ -157,7 +211,13 @@ object StatsLeaderboardManager {
                                     LeaderboardEntry(
                                         uid = uid,
                                         displayName = name,
+                                        username = child.child("username").getValue(String::class.java).orEmpty(),
+                                        handle = child.child("handle").getValue(String::class.java).orEmpty(),
                                         photoUrl = child.child("photoUrl").getValue(String::class.java),
+                                        avatarId = child.child("avatarId").getValue(String::class.java) ?: "torii",
+                                        avatarEmoji = child.child("avatarEmoji").getValue(String::class.java),
+                                        avatarColor = child.child("avatarColor").getValue(String::class.java) ?: "#A855F7",
+                                        bio = child.child("bio").getValue(String::class.java).orEmpty(),
                                         xp = (child.child("xp").getValue(Long::class.java) ?: 0L).toInt(),
                                         rankLevel = (child.child("rankLevel").getValue(Long::class.java) ?: 1L).toInt(),
                                         rankTitle = child.child("rankTitle").getValue(String::class.java) ?: "Academy Student",
@@ -171,6 +231,7 @@ object StatsLeaderboardManager {
                                         topGenre = child.child("topGenre").getValue(String::class.java).orEmpty(),
                                         topAnime = child.child("topAnime").getValue(String::class.java).orEmpty(),
                                         archetypeTitle = child.child("archetypeTitle").getValue(String::class.java).orEmpty(),
+                                        verified = child.child("verified").getValue(Boolean::class.java) == true,
                                         updatedAt = child.child("updatedAt").getValue(Long::class.java) ?: 0L
                                     )
                                 )

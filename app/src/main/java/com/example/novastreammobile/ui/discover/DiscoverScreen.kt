@@ -166,7 +166,8 @@ fun DiscoverScreen(
     isSearchExpanded: Boolean = false,
     onSearchExpandedChange: (Boolean) -> Unit = {},
     onAnimeClick: (id: String, title: String, image: String) -> Unit,
-    onResumeEpisode: ((animeId: String, title: String, episodeNumber: Int, posterUrl: String?, seekMs: Long) -> Unit)? = null
+    onResumeEpisode: ((animeId: String, title: String, episodeNumber: Int, posterUrl: String?, seekMs: Long) -> Unit)? = null,
+    onOpenHindiItem: ((com.example.novastreammobile.data.hindi.HindiAnimeItem) -> Unit)? = null
 ) {
     val colors = NovaTheme.colors
     val context = LocalContext.current
@@ -617,6 +618,11 @@ fun DiscoverScreen(
                         }
                     }
                 }
+                discoverMode == DiscoverMode.HINDI -> {
+                    com.example.novastreammobile.ui.hindi.HindiDubScreen(
+                        onAnimeClick = { hItem -> onOpenHindiItem?.invoke(hItem) }
+                    )
+                }
                 discoverMode == DiscoverMode.SCHEDULE -> {
                     WeeklyScheduleView(
                         selectedDay = selectedScheduleDay,
@@ -702,6 +708,8 @@ fun DiscoverScreen(
                                 onAnimeClick = onAnimeClick,
                                 onResumeEpisode = onResumeEpisode,
                                 onBrowseAllMovies = { viewModel.setMediaType(MediaFormatFilter.MOVIES) },
+                                onOpenHindiItem = onOpenHindiItem,
+                                onOpenHindiTab = { viewModel.setDiscoverMode(DiscoverMode.HINDI) },
                                 onAnimeLongClick = { openContextForSearchResult(it) },
                                 onContinueLongClick = { cont ->
                                     contextFromContinue = true
@@ -751,11 +759,26 @@ fun DiscoverContent(
     onAnimeClick: (id: String, title: String, image: String) -> Unit,
     onResumeEpisode: ((animeId: String, title: String, episodeNumber: Int, posterUrl: String?, seekMs: Long) -> Unit)?,
     onBrowseAllMovies: () -> Unit = {},
+    onOpenHindiItem: ((com.example.novastreammobile.data.hindi.HindiAnimeItem) -> Unit)? = null,
+    onOpenHindiTab: (() -> Unit)? = null,
     onAnimeLongClick: ((AnimeSearchResult) -> Unit)? = null,
     onContinueLongClick: ((ContinueWatchingItem) -> Unit)? = null,
     onRemoveContinue: ((ContinueWatchingItem) -> Unit)? = null
 ) {
     val colors = NovaTheme.colors
+    val statsViewModel: com.example.novastreammobile.ui.stats.StatsViewModel = viewModel()
+    val quickStats by statsViewModel.uiState.collectAsState()
+    val context = LocalContext.current
+    var hindiFeed by remember { mutableStateOf<List<com.example.novastreammobile.data.hindi.HindiAnimeItem>>(emptyList()) }
+    LaunchedEffect(Unit) {
+        hindiFeed = runCatching {
+            val raw = com.example.novastreammobile.data.hindi.HindiAnimeRepository.fetchHindiCatalog(1)
+            com.example.novastreammobile.data.hindi.HindiAnimeRepository.filterMatureIfNeeded(
+                raw,
+                com.example.novastreammobile.data.local.UserPreferences.getShowMatureHindi(context)
+            )
+        }.getOrDefault(emptyList())
+    }
     LazyVerticalGrid(
         columns = GridCells.Fixed(3),
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 28.dp),
@@ -806,6 +829,87 @@ fun DiscoverContent(
             }
         }
 
+        // 1.5 Near-Miss Rank & Streak Bar
+        item(span = { GridItemSpan(maxLineSpan) }) {
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = colors.surfaceContainerHigh,
+                border = BorderStroke(
+                    width = if (quickStats.isNearMiss) 1.5.dp else 1.dp,
+                    color = if (quickStats.isNearMiss) colors.primary else colors.outlineVariant
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 4.dp)
+            ) {
+                Column(
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            val flame = when {
+                                quickStats.streak >= 30 -> "💜"
+                                quickStats.streak >= 7 -> "❤️‍🔥"
+                                else -> "🔥"
+                            }
+                            Text(
+                                text = "$flame ${quickStats.streak}d Streak",
+                                color = colors.onSurface,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                            if (quickStats.streakFreezes > 0) {
+                                Text(
+                                    text = "❄️ ${quickStats.streakFreezes}",
+                                    color = Color(0xFF38BDF8),
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                            if (quickStats.isWeekend2x) {
+                                Text(
+                                    text = "⚡ 2X XP",
+                                    color = Color(0xFFFBBF24),
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.ExtraBold
+                                )
+                            }
+                        }
+                        val nextRank = quickStats.nextRank
+                        Text(
+                            text = if (nextRank != null) {
+                                "${quickStats.xpToNextRank} XP to ${nextRank.emoji} ${nextRank.title}"
+                            } else {
+                                "${quickStats.currentRank.emoji} ${quickStats.currentRank.title} (MAX)"
+                            },
+                            color = if (quickStats.isNearMiss) colors.primary else colors.onSurfaceVariant,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    LinearProgressIndicator(
+                        progress = { quickStats.xpProgressFraction.coerceIn(0f, 1f) },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(5.dp)
+                            .clip(RoundedCornerShape(99.dp)),
+                        color = colors.primary,
+                        trackColor = colors.surfaceContainer
+                    )
+                }
+            }
+        }
+
         // 2. Continue Watching Shelf
         if (continueWatchingList.isNotEmpty()) {
             item(span = { GridItemSpan(maxLineSpan) }) {
@@ -824,6 +928,35 @@ fun DiscoverContent(
                     onLongClick = { item -> onContinueLongClick?.invoke(item) },
                     onRemove = { item -> onRemoveContinue?.invoke(item) }
                 )
+            }
+        }
+
+        // 2.5 Newly Dubbed in Hindi Shelf (Combined Discover + Hindi)
+        if (hindiFeed.isNotEmpty() && onOpenHindiItem != null) {
+            item(span = { GridItemSpan(maxLineSpan) }) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    NovaSectionHeader(
+                        title = "🇮🇳 Newly Dubbed in Hindi",
+                        actionLabel = if (onOpenHindiTab != null) "See all" else null,
+                        onActionClick = { onOpenHindiTab?.invoke() }
+                    )
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        items(hindiFeed.take(10)) { hItem ->
+                            Box(modifier = Modifier.width(112.dp)) {
+                                AnimeGridItem(
+                                    item = AnimeSearchResult(
+                                        id = hItem.id,
+                                        title = hItem.title,
+                                        image = hItem.posterUrl,
+                                        episodes = if (hItem.isMovie) 1 else null,
+                                        mediaType = if (hItem.isMovie) "Movie" else "Hindi Dub"
+                                    ),
+                                    onClick = { onOpenHindiItem(hItem) }
+                                )
+                            }
+                        }
+                    }
+                }
             }
         }
 
@@ -1115,12 +1248,28 @@ fun AnimeGridItem(
         if (isNotEmpty()) append(" · ")
         append(kind)
     }
+    val countdownBadge = remember(item.airingAtEpochSec, item.nextEpisodeNum) {
+        val epochSec = item.airingAtEpochSec ?: return@remember null
+        val diffMin = (epochSec - System.currentTimeMillis() / 1000L) / 60L
+        if (diffMin <= 0L) return@remember null
+        val days = diffMin / 1440L
+        val hours = (diffMin % 1440L) / 60L
+        val mins = diffMin % 60L
+        val t = when {
+            days > 0L -> "${days}d ${hours}h"
+            hours > 0L -> "${hours}h ${mins}m"
+            else -> "${mins.coerceAtLeast(1L)}m"
+        }
+        val epPrefix = item.nextEpisodeNum?.let { "Ep $it · " } ?: ""
+        "⏱ $epPrefix$t"
+    }
     NovaPosterCard(
         title = safeTitle,
         subtitle = metaLine,
         posterUrl = item.image,
         onClick = onClick,
-        onLongClick = onLongClick
+        onLongClick = onLongClick,
+        countdownBadge = countdownBadge
     )
 }
 
@@ -1215,6 +1364,11 @@ private fun WeeklyScheduleView(
                             val timeStr = java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault())
                                 .format(java.util.Date(epochSec * 1000L))
                             when {
+                                diffMin > 1440L -> {
+                                    val d = diffMin / 1440L
+                                    val h = (diffMin % 1440L) / 60L
+                                    "$timeStr · In ${d}d ${h}h"
+                                }
                                 diffMin in 1..1440 -> {
                                     val h = diffMin / 60
                                     val m = diffMin % 60

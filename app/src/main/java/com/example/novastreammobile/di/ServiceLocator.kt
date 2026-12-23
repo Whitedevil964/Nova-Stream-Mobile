@@ -5,6 +5,7 @@ import com.example.novastreammobile.data.local.AppDatabase
 import com.example.novastreammobile.data.repository.AnimeRepository
 import com.example.novastreammobile.data.repository.DownloadRepository
 import com.example.novastreammobile.data.repository.WatchHistoryRepository
+import com.example.novastreammobile.data.sync.RealtimeCloudSyncManager
 
 /**
  * Manual service locator / lightweight DI container.
@@ -42,6 +43,7 @@ object ServiceLocator {
                 }
             }
         }
+        RealtimeCloudSyncManager.init(context.applicationContext)
     }
 
     /** Get the database instance, or throw if not initialized. */

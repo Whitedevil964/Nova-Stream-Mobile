@@ -24,7 +24,9 @@ data class JikanAnime(
     val episodes: Int? = null,
     val status: String? = null,
     val type: String? = null,
-    val genres: List<JikanGenre>? = null
+    val genres: List<JikanGenre>? = null,
+    val nextAiringEpisode: Int? = null,
+    val nextAiringAtSec: Long? = null
 )
 
 data class JikanTrailer(

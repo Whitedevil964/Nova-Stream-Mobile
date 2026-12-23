@@ -171,8 +171,11 @@ object EpisodeCountResolver {
             .trim()
             .takeIf { it.isNotBlank() && it != "null" }
         val avgScore = media.optDouble("averageScore", 0.0).takeIf { it > 0.0 }?.let { it / 10.0 }
+        val nextAiringObj = media.optJSONObject("nextAiringEpisode")
+        val nextAiringEp = nextAiringObj?.optInt("episode", -1)?.takeIf { it > 0 }
+        val nextAiringAtSec = nextAiringObj?.optLong("airingAt", -1L)?.takeIf { it > 0L }
         val totalEps = media.optInt("episodes", -1).takeIf { it > 0 }
-            ?: media.optJSONObject("nextAiringEpisode")?.optInt("episode", -1)?.takeIf { it > 1 }?.let { it - 1 }
+            ?: nextAiringEp?.takeIf { it > 1 }?.let { it - 1 }
         val status = media.optString("status", "").takeIf { it.isNotBlank() && it != "null" }
         val genresArr = media.optJSONArray("genres")
         val genres = mutableListOf<JikanGenre>()
@@ -192,7 +195,9 @@ object EpisodeCountResolver {
             score = avgScore,
             episodes = totalEps,
             status = status,
-            genres = genres
+            genres = genres,
+            nextAiringEpisode = nextAiringEp,
+            nextAiringAtSec = nextAiringAtSec
         )
     }
 
@@ -255,6 +260,7 @@ object EpisodeCountResolver {
                 genres
                 nextAiringEpisode {
                   episode
+                  airingAt
                 }
               }
             }

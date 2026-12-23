@@ -24,6 +24,13 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
+enum class HindiFilter(val label: String) {
+    ALL("All"),
+    SERIES("Series"),
+    MOVIES("Movies"),
+    MATURE("🔞 18+ / Mature")
+}
+
 sealed class HindiCatalogState {
     object Loading : HindiCatalogState()
     data class Success(val items: List<HindiAnimeItem>, val hasMore: Boolean = true) : HindiCatalogState()
@@ -59,6 +66,15 @@ class HindiDubViewModel(application: Application) : AndroidViewModel(application
 
     private val _isLoadingMore = MutableStateFlow(false)
     val isLoadingMore: StateFlow<Boolean> = _isLoadingMore.asStateFlow()
+
+    private val _selectedFilter = MutableStateFlow(HindiFilter.ALL)
+    val selectedFilter: StateFlow<HindiFilter> = _selectedFilter.asStateFlow()
+
+    fun setFilter(filter: HindiFilter) {
+        if (_selectedFilter.value == filter) return
+        _selectedFilter.value = filter
+        loadCatalog()
+    }
 
     val continueWatchingItems: StateFlow<List<HindiContinueItem>> = combine(
         watchHistoryRepository.getAllHistory(),
@@ -100,15 +116,28 @@ class HindiDubViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun loadCatalog() {
+        val activeFilter = _selectedFilter.value
+        val matureOnly = activeFilter == HindiFilter.MATURE
+        val showMature = UserPreferences.getShowMatureHindi(appContext)
+        if (matureOnly && !showMature) {
+            _catalogState.value = HindiCatalogState.Success(items = emptyList(), hasMore = false)
+            return
+        }
         viewModelScope.launch {
             _catalogState.value = HindiCatalogState.Loading
             currentPage = 1
             var gotAny = false
             try {
-                HindiAnimeRepository.fetchHindiCatalogProgressive(page = 1).collect { partial ->
-                    if (partial.isNotEmpty()) {
+                HindiAnimeRepository.fetchHindiCatalogProgressive(page = 1, matureOnly = matureOnly).collect { partial ->
+                    val safe = HindiAnimeRepository.filterMatureIfNeeded(partial, showMature)
+                    val filtered = when (activeFilter) {
+                        HindiFilter.SERIES -> safe.filter { !it.isMovie }
+                        HindiFilter.MOVIES -> safe.filter { it.isMovie }
+                        else -> safe
+                    }
+                    if (filtered.isNotEmpty()) {
                         gotAny = true
-                        _catalogState.value = HindiCatalogState.Success(items = partial, hasMore = true)
+                        _catalogState.value = HindiCatalogState.Success(items = filtered, hasMore = true)
                     }
                 }
                 if (!gotAny) {
@@ -125,12 +154,23 @@ class HindiDubViewModel(application: Application) : AndroidViewModel(application
     fun loadMore() {
         val current = (_catalogState.value as? HindiCatalogState.Success) ?: return
         if (_isLoadingMore.value || !current.hasMore) return
+        val activeFilter = _selectedFilter.value
+        val matureOnly = activeFilter == HindiFilter.MATURE
+        val showMature = UserPreferences.getShowMatureHindi(appContext)
 
         viewModelScope.launch {
             _isLoadingMore.value = true
             try {
                 val nextPage = currentPage + 1
-                val moreItems = HindiAnimeRepository.fetchHindiCatalog(page = nextPage)
+                val rawMore = HindiAnimeRepository.filterMatureIfNeeded(
+                    HindiAnimeRepository.fetchHindiCatalog(page = nextPage, matureOnly = matureOnly),
+                    showMature
+                )
+                val moreItems = when (activeFilter) {
+                    HindiFilter.SERIES -> rawMore.filter { !it.isMovie }
+                    HindiFilter.MOVIES -> rawMore.filter { it.isMovie }
+                    else -> rawMore
+                }
                 if (moreItems.isNotEmpty()) {
                     currentPage = nextPage
                     val existingKeys = current.items.map { it.title.lowercase().replace(Regex("[^a-z0-9]"), "") }.toHashSet()
@@ -161,14 +201,18 @@ class HindiDubViewModel(application: Application) : AndroidViewModel(application
             return
         }
 
+        val showMature = UserPreferences.getShowMatureHindi(appContext)
+        val matureOnly = _selectedFilter.value == HindiFilter.MATURE
         searchJob = viewModelScope.launch {
             delay(300L)
             _isSearching.value = true
             _searchResults.value = emptyList()
             try {
                 HindiAnimeRepository.searchHindiAnimeProgressive(trimmed).collect { partial ->
-                    if (partial.isNotEmpty()) {
-                        _searchResults.value = partial
+                    val safe = HindiAnimeRepository.filterMatureIfNeeded(partial, showMature)
+                    val filtered = if (matureOnly) safe.filter { HindiAnimeRepository.isMatureHindiItem(it.title) } else safe
+                    if (filtered.isNotEmpty()) {
+                        _searchResults.value = filtered
                         // Deliver whichever site responded first immediately without holding the spinner
                         _isSearching.value = false
                     }

@@ -55,6 +55,7 @@ fun AnimeDetailScreen(
     onBackClick: () -> Unit,
     onPlayEpisode: (episodeNumber: Int, title: String, alternativeTitle: String?, localFilePath: String?) -> Unit,
     onOpenAnime: ((id: String, title: String, poster: String) -> Unit)? = null,
+    onSwitchToHindi: ((com.example.novastreammobile.data.hindi.HindiAnimeItem) -> Unit)? = null,
     viewModel: DetailViewModel = androidx.lifecycle.viewmodel.compose.viewModel(key = "detail_$animeId")
 ) {
     BackHandler { onBackClick() }
@@ -67,6 +68,9 @@ fun AnimeDetailScreen(
     val isLoading by viewModel.isLoading.collectAsState()
     val resolvedEpisodeCount by viewModel.resolvedEpisodeCount.collectAsState()
     val recommendations by viewModel.recommendations.collectAsState()
+    val watchOrder by viewModel.watchOrder.collectAsState()
+    val watchOrderLoading by viewModel.watchOrderLoading.collectAsState()
+    var watchOrderFilter by remember(animeId) { mutableStateOf("all") }
 
     var preferredAudio by remember { mutableStateOf(UserPreferences.getPreferredAudioLanguage(context)) }
     val spoilerFreeMode = remember { UserPreferences.getSpoilerFreeMode(context) }
@@ -125,35 +129,55 @@ fun AnimeDetailScreen(
         }
     }
 
-    val episodeRanges = remember(totalEpisodes) {
-        if (totalEpisodes <= 36) {
+    val arcGuide = remember(animeId, displayTitle, totalEpisodes) {
+        val raw = com.example.novastreammobile.data.api.ArcFillerGuide.getGuide(animeId.toIntOrNull(), displayTitle)
+        if (totalEpisodes > 0) {
+            raw.copy(arcs = raw.arcs.filter { it.startEp <= totalEpisodes }.map { it.copy(endEp = minOf(it.endEp, totalEpisodes)) })
+        } else raw
+    }
+    var selectedArcIndex by remember(animeId) { mutableStateOf<Int?>(null) }
+    var skipFiller by remember(animeId) { mutableStateOf(false) }
+
+    val arcScopedRange = remember(selectedArcIndex, arcGuide, totalEpisodes) {
+        val arc = selectedArcIndex?.let { arcGuide.arcs.getOrNull(it) }
+        if (arc != null) arc.startEp..minOf(arc.endEp, totalEpisodes) else 1..totalEpisodes
+    }
+    val arcEpisodeCount = (arcScopedRange.last - arcScopedRange.first + 1).coerceAtLeast(0)
+
+    val episodeRanges = remember(arcScopedRange, arcEpisodeCount) {
+        if (arcEpisodeCount <= 36) {
             emptyList()
         } else {
-            val chunkSize = if (totalEpisodes <= 100) 50 else 100
+            val chunkSize = if (arcEpisodeCount <= 100) 50 else 100
             val list = mutableListOf<EpisodeRange>()
-            var start = 1
-            while (start <= totalEpisodes) {
-                val end = minOf(start + chunkSize - 1, totalEpisodes)
+            var start = arcScopedRange.first
+            while (start <= arcScopedRange.last) {
+                val end = minOf(start + chunkSize - 1, arcScopedRange.last)
                 list.add(EpisodeRange(label = "$start - $end", startEp = start, endEp = end))
                 start += chunkSize
             }
-            list.add(EpisodeRange(label = "All ($totalEpisodes)", startEp = 1, endEp = totalEpisodes, isAll = true))
+            list.add(EpisodeRange(label = "All ($arcEpisodeCount)", startEp = arcScopedRange.first, endEp = arcScopedRange.last, isAll = true))
             list
         }
     }
 
-    var selectedRangeIndex by remember(episodeRanges.size) {
+    var selectedRangeIndex by remember(episodeRanges.size, selectedArcIndex) {
         val targetEp = maxHistoryOrDownloadEp.coerceAtLeast(1)
         val defaultIdx = episodeRanges.indexOfFirst { !it.isAll && targetEp in it.startEp..it.endEp }
         mutableIntStateOf(if (defaultIdx >= 0) defaultIdx else 0)
     }
 
     val activeRange = episodeRanges.getOrNull(selectedRangeIndex)
-    val displayedEpisodes = remember(activeRange, totalEpisodes) {
-        if (activeRange == null || activeRange.isAll) {
-            (1..totalEpisodes).toList()
+    val displayedEpisodes = remember(activeRange, arcScopedRange, skipFiller, arcGuide) {
+        val rawRange = if (activeRange == null || activeRange.isAll) {
+            arcScopedRange.toList()
         } else {
-            (activeRange.startEp..minOf(activeRange.endEp, totalEpisodes)).toList()
+            (activeRange.startEp..minOf(activeRange.endEp, arcScopedRange.last)).toList()
+        }
+        if (skipFiller && arcGuide.fillerEpisodes.isNotEmpty()) {
+            rawRange.filterNot { it in arcGuide.fillerEpisodes }
+        } else {
+            rawRange
         }
     }
 
@@ -310,17 +334,53 @@ fun AnimeDetailScreen(
                                     modifier = Modifier.weight(1f),
                                     verticalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
-                                    Surface(
-                                        shape = RoundedCornerShape(99.dp),
-                                        color = colors.tertiaryContainer
+                                    Row(
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        Text(
-                                            text = animeDetails?.status ?: "Anime",
-                                            color = colors.onTertiaryContainer,
-                                            fontSize = 11.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
-                                        )
+                                        Surface(
+                                            shape = RoundedCornerShape(99.dp),
+                                            color = colors.tertiaryContainer
+                                        ) {
+                                            Text(
+                                                text = animeDetails?.status ?: "Anime",
+                                                color = colors.onTertiaryContainer,
+                                                fontSize = 11.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
+                                            )
+                                        }
+                                        val nextAtSec = animeDetails?.nextAiringAtSec
+                                        val nextEpNo = animeDetails?.nextAiringEpisode
+                                        val countdownText = remember(nextAtSec, nextEpNo) {
+                                            val epoch = nextAtSec ?: return@remember null
+                                            val diffMin = (epoch - System.currentTimeMillis() / 1000L) / 60L
+                                            if (diffMin <= 0L) return@remember null
+                                            val d = diffMin / 1440L
+                                            val h = (diffMin % 1440L) / 60L
+                                            val m = diffMin % 60L
+                                            val dur = when {
+                                                d > 0L -> "${d}d ${h}h"
+                                                h > 0L -> "${h}h ${m}m"
+                                                else -> "${m.coerceAtLeast(1L)}m"
+                                            }
+                                            if (nextEpNo != null) "⏱ Ep $nextEpNo in $dur" else "⏱ Airs in $dur"
+                                        }
+                                        if (!countdownText.isNullOrBlank()) {
+                                            Surface(
+                                                shape = RoundedCornerShape(99.dp),
+                                                color = Color(0x2910B981),
+                                                border = BorderStroke(1.dp, Color(0x6610B981))
+                                            ) {
+                                                Text(
+                                                    text = countdownText,
+                                                    color = Color(0xFF34D399),
+                                                    fontSize = 10.5.sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                                )
+                                            }
+                                        }
                                     }
                                     Text(
                                         text = displayTitle,
@@ -425,6 +485,32 @@ fun AnimeDetailScreen(
                             UserPreferences.setPreferredAudioLanguage(context, nextLang)
                         }
                     )
+
+                    var hindiMatch by remember(displayTitle) {
+                        mutableStateOf<com.example.novastreammobile.data.hindi.HindiAnimeItem?>(null)
+                    }
+                    LaunchedEffect(displayTitle) {
+                        if (displayTitle.isNotBlank()) {
+                            hindiMatch = runCatching {
+                                com.example.novastreammobile.data.hindi.HindiAnimeRepository.searchHindiAnime(displayTitle).firstOrNull()
+                            }.getOrNull()
+                        }
+                    }
+                    if (hindiMatch != null && onSwitchToHindi != null) {
+                        OutlinedButton(
+                            onClick = { hindiMatch?.let { onSwitchToHindi(it) } },
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(99.dp),
+                            border = BorderStroke(1.dp, Color(0xFFF59E0B).copy(alpha = 0.55f))
+                        ) {
+                            Text(
+                                text = "🇮🇳 Also Available in Hindi Dub →",
+                                color = Color(0xFFFBBF24),
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 12.sp
+                            )
+                        }
+                    }
 
                     val resumeDl = downloads.find { it.episodeNumber == resumeEp }
                     val isResumeDownloaded = resumeDl?.status == "COMPLETED" && resumeDl.filePath != null && File(resumeDl.filePath).exists()
@@ -531,6 +617,287 @@ fun AnimeDetailScreen(
 
                     Spacer(modifier = Modifier.height(4.dp))
 
+                    // Chronological Watch Order Roadmap (above Episodes, collapsed by default)
+                    if (watchOrderLoading || (watchOrder?.items?.isNotEmpty() == true)) {
+                        var watchOrderExpanded by remember(animeId) { mutableStateOf(false) }
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = colors.surfaceContainer,
+                                border = BorderStroke(1.dp, colors.outlineVariant),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .clickable { watchOrderExpanded = !watchOrderExpanded }
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                        Text(
+                                            text = "Chronological Watch Order",
+                                            fontSize = 15.5.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = colors.onSurface
+                                        )
+                                        Text(
+                                            text = watchOrder?.let { wo ->
+                                                "${wo.total} entries · ${wo.canonCount} Canon · ${wo.movieCount} Movies · Tap to ${if (watchOrderExpanded) "hide" else "view"}"
+                                            } ?: "Loading franchise timeline...",
+                                            fontSize = 11.5.sp,
+                                            color = colors.onSurfaceVariant
+                                        )
+                                    }
+                                    Icon(
+                                        imageVector = if (watchOrderExpanded) Icons.Filled.KeyboardArrowUp else Icons.Filled.KeyboardArrowDown,
+                                        contentDescription = if (watchOrderExpanded) "Collapse Watch Order" else "Expand Watch Order",
+                                        tint = colors.onSurfaceVariant
+                                    )
+                                }
+                            }
+
+                            if (watchOrderExpanded) {
+                                val filterOptions = listOf(
+                                    "all" to "All",
+                                    "canon" to "Canon Only",
+                                    "main" to "Main Story",
+                                    "movies" to "Movies"
+                                )
+                                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    items(filterOptions) { (fid, flabel) ->
+                                        val active = watchOrderFilter == fid
+                                        FilterChip(
+                                            selected = active,
+                                            onClick = {
+                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                watchOrderFilter = fid
+                                            },
+                                            label = {
+                                                Text(
+                                                    text = flabel,
+                                                    fontSize = 11.5.sp,
+                                                    fontWeight = if (active) FontWeight.Bold else FontWeight.Medium
+                                                )
+                                            },
+                                            colors = FilterChipDefaults.filterChipColors(
+                                                selectedContainerColor = colors.primary,
+                                                selectedLabelColor = colors.onPrimary,
+                                                containerColor = colors.surfaceContainer,
+                                                labelColor = colors.onSurfaceVariant
+                                            ),
+                                            border = FilterChipDefaults.filterChipBorder(
+                                                enabled = true,
+                                                selected = active,
+                                                borderColor = colors.outlineVariant,
+                                                selectedBorderColor = colors.primary
+                                            )
+                                        )
+                                    }
+                                }
+
+                                if (watchOrderLoading && watchOrder == null) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(vertical = 8.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        CircularProgressIndicator(
+                                            modifier = Modifier.size(18.dp),
+                                            strokeWidth = 2.dp,
+                                            color = colors.primary
+                                        )
+                                        Text(
+                                            text = "Building chronological franchise roadmap...",
+                                            fontSize = 12.sp,
+                                            color = colors.onSurfaceVariant
+                                        )
+                                    }
+                                } else {
+                                    val filteredItems = (watchOrder?.items ?: emptyList()).filter { item ->
+                                        when (watchOrderFilter) {
+                                            "canon" -> item.isCanon
+                                            "main" -> item.category == "main_story"
+                                            "movies" -> item.format == "MOVIE"
+                                            else -> true
+                                        }
+                                    }
+                                    if (filteredItems.isEmpty()) {
+                                        Text(
+                                            text = "No entries match this filter.",
+                                            fontSize = 12.sp,
+                                            color = colors.onSurfaceVariant,
+                                            modifier = Modifier.padding(vertical = 6.dp)
+                                        )
+                                    } else {
+                                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            filteredItems.forEach { item ->
+                                                val badgeColor = when (item.category) {
+                                                    "main_story" -> Color(0xFF10B981)
+                                                    "canon_movie" -> Color(0xFFF59E0B)
+                                                    "side_movie" -> Color(0xFF6366F1)
+                                                    else -> Color(0xFF64748B)
+                                                }
+                                                val badgeLabel = when (item.category) {
+                                                    "main_story" -> "CANON"
+                                                    "canon_movie" -> "CANON MOVIE"
+                                                    "side_movie" -> "OPTIONAL MOVIE"
+                                                    else -> "SIDE STORY"
+                                                }
+                                                val stepCircleColor = if (item.isCurrent) colors.primary else badgeColor
+
+                                                Surface(
+                                                    shape = RoundedCornerShape(14.dp),
+                                                    color = if (item.isCurrent) colors.primary.copy(alpha = 0.12f) else colors.surfaceContainer,
+                                                    border = BorderStroke(
+                                                        width = if (item.isCurrent) 1.5.dp else 1.dp,
+                                                        color = if (item.isCurrent) colors.primary else colors.outlineVariant
+                                                    ),
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .clip(RoundedCornerShape(14.dp))
+                                                        .clickable(enabled = !item.isCurrent) {
+                                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                            onOpenAnime?.invoke(
+                                                                item.malId.toString(),
+                                                                item.title,
+                                                                item.poster
+                                                            )
+                                                        }
+                                                ) {
+                                                    Row(
+                                                        modifier = Modifier.padding(10.dp),
+                                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                                        verticalAlignment = Alignment.CenterVertically
+                                                    ) {
+                                                        Box(
+                                                            modifier = Modifier
+                                                                .size(26.dp)
+                                                                .clip(CircleShape)
+                                                                .background(stepCircleColor.copy(alpha = 0.18f))
+                                                                .border(1.dp, stepCircleColor, CircleShape),
+                                                            contentAlignment = Alignment.Center
+                                                        ) {
+                                                            Text(
+                                                                text = "${item.step}",
+                                                                fontSize = 10.5.sp,
+                                                                fontWeight = FontWeight.ExtraBold,
+                                                                color = stepCircleColor
+                                                            )
+                                                        }
+
+                                                        AsyncImage(
+                                                            model = item.poster,
+                                                            contentDescription = item.title,
+                                                            contentScale = ContentScale.Crop,
+                                                            modifier = Modifier
+                                                                .width(44.dp)
+                                                                .height(62.dp)
+                                                                .clip(RoundedCornerShape(8.dp))
+                                                                .background(colors.surfaceContainerHigh)
+                                                        )
+
+                                                        Column(
+                                                            modifier = Modifier.weight(1f),
+                                                            verticalArrangement = Arrangement.spacedBy(3.dp)
+                                                        ) {
+                                                            Row(
+                                                                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                                                verticalAlignment = Alignment.CenterVertically
+                                                            ) {
+                                                                Surface(
+                                                                    shape = RoundedCornerShape(4.dp),
+                                                                    color = badgeColor.copy(alpha = 0.16f)
+                                                                ) {
+                                                                    Text(
+                                                                        text = badgeLabel,
+                                                                        fontSize = 9.sp,
+                                                                        fontWeight = FontWeight.ExtraBold,
+                                                                        color = badgeColor,
+                                                                        modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.5.dp)
+                                                                    )
+                                                                }
+                                                                if (item.isCurrent) {
+                                                                    Surface(
+                                                                        shape = RoundedCornerShape(4.dp),
+                                                                        color = colors.primary
+                                                                    ) {
+                                                                        Text(
+                                                                            text = "CURRENT",
+                                                                            fontSize = 9.sp,
+                                                                            fontWeight = FontWeight.ExtraBold,
+                                                                            color = colors.onPrimary,
+                                                                            modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.5.dp)
+                                                                        )
+                                                                    }
+                                                                }
+                                                                if (item.isUpcoming) {
+                                                                    Surface(
+                                                                        shape = RoundedCornerShape(4.dp),
+                                                                        color = Color(0xFF8B5CF6).copy(alpha = 0.2f)
+                                                                    ) {
+                                                                        Text(
+                                                                            text = "COMING SOON",
+                                                                            fontSize = 9.sp,
+                                                                            fontWeight = FontWeight.ExtraBold,
+                                                                            color = Color(0xFFA78BFA),
+                                                                            modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.5.dp)
+                                                                        )
+                                                                    }
+                                                                }
+                                                            }
+
+                                                            Text(
+                                                                text = item.title,
+                                                                fontSize = 13.sp,
+                                                                fontWeight = FontWeight.Bold,
+                                                                color = colors.onSurface,
+                                                                maxLines = 2,
+                                                                overflow = TextOverflow.Ellipsis
+                                                            )
+
+                                                            val metaParts = buildList {
+                                                                add(item.format)
+                                                                item.episodes?.let { add("$it eps") }
+                                                                item.year?.let { add("$it") }
+                                                                item.score?.let { add("★ $it") }
+                                                            }.joinToString(" · ")
+
+                                                            if (metaParts.isNotEmpty()) {
+                                                                Text(
+                                                                    text = metaParts,
+                                                                    fontSize = 10.5.sp,
+                                                                    color = colors.onSurfaceVariant
+                                                                )
+                                                            }
+
+                                                            Text(
+                                                                text = "⏱ ${item.watchAfter}",
+                                                                fontSize = 10.5.sp,
+                                                                fontWeight = FontWeight.Medium,
+                                                                color = colors.primary
+                                                            )
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(6.dp))
+                    }
+
                     // Episodes Header + Mark All Watched
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -561,6 +928,69 @@ fun AnimeDetailScreen(
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.SemiBold
                                 )
+                            }
+                        }
+                    }
+
+                    if (arcGuide.fillerEpisodes.isNotEmpty()) {
+                        Surface(
+                            shape = RoundedCornerShape(99.dp),
+                            color = if (skipFiller) Color(0x2E10B981) else colors.surfaceContainerLow,
+                            border = BorderStroke(1.dp, if (skipFiller) Color(0xFF10B981) else colors.outlineVariant),
+                            modifier = Modifier.bounceClick { skipFiller = !skipFiller }
+                        ) {
+                            Text(
+                                text = if (skipFiller) "✓ Skipping ${arcGuide.fillerEpisodes.size} Fillers" else "Skip ${arcGuide.fillerEpisodes.size} Fillers",
+                                color = if (skipFiller) Color(0xFF34D399) else colors.onSurfaceVariant,
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                            )
+                        }
+                    }
+
+                    if (arcGuide.arcs.isNotEmpty()) {
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            item {
+                                val allActive = selectedArcIndex == null
+                                Surface(
+                                    shape = RoundedCornerShape(99.dp),
+                                    color = if (allActive) colors.primaryContainer else colors.surfaceContainerLow,
+                                    border = BorderStroke(1.dp, if (allActive) colors.primary else colors.outlineVariant),
+                                    modifier = Modifier.bounceClick {
+                                        selectedArcIndex = null
+                                        selectedRangeIndex = 0
+                                    }
+                                ) {
+                                    Text(
+                                        text = "All Arcs",
+                                        color = if (allActive) colors.onPrimaryContainer else colors.onSurfaceVariant,
+                                        fontWeight = if (allActive) FontWeight.Bold else FontWeight.Medium,
+                                        fontSize = 11.5.sp,
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                                    )
+                                }
+                            }
+                            items(arcGuide.arcs.size) { aIdx ->
+                                val arc = arcGuide.arcs[aIdx]
+                                val isSelected = selectedArcIndex == aIdx
+                                Surface(
+                                    shape = RoundedCornerShape(99.dp),
+                                    color = if (isSelected) colors.primaryContainer else colors.surfaceContainerLow,
+                                    border = BorderStroke(1.dp, if (isSelected) colors.primary else colors.outlineVariant),
+                                    modifier = Modifier.bounceClick {
+                                        selectedArcIndex = if (selectedArcIndex == aIdx) null else aIdx
+                                        selectedRangeIndex = 0
+                                    }
+                                ) {
+                                    Text(
+                                        text = "${arc.name} · ${arc.startEp}–${arc.endEp}",
+                                        color = if (isSelected) colors.onPrimaryContainer else colors.onSurfaceVariant,
+                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                        fontSize = 11.5.sp,
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                                    )
+                                }
                             }
                         }
                     }
@@ -707,12 +1137,32 @@ fun AnimeDetailScreen(
                         Spacer(modifier = Modifier.width(12.dp))
 
                         Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "Episode $epNum",
-                                fontSize = 14.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = if (isCompleted) colors.tertiary else colors.onSurface
-                            )
+                            val isFiller = epNum in arcGuide.fillerEpisodes
+                            val isMixed = !isFiller && epNum in arcGuide.mixedEpisodes
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Text(
+                                    text = "Episode $epNum",
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (isCompleted) colors.tertiary else colors.onSurface
+                                )
+                                if (isFiller) {
+                                    Surface(shape = RoundedCornerShape(4.dp), color = Color(0x33F59E0B)) {
+                                        Text("FILLER", color = Color(0xFFFBBF24), fontSize = 9.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp))
+                                    }
+                                } else if (isMixed) {
+                                    Surface(shape = RoundedCornerShape(4.dp), color = Color(0x33A855F7)) {
+                                        Text("MIXED", color = Color(0xFFC084FC), fontSize = 9.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp))
+                                    }
+                                } else if (arcGuide.hasFillerData) {
+                                    Surface(shape = RoundedCornerShape(4.dp), color = Color(0x2610B981)) {
+                                        Text("CANON", color = Color(0xFF34D399), fontSize = 9.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp))
+                                    }
+                                }
+                            }
                             Spacer(modifier = Modifier.height(2.dp))
                             val metaLabel = buildString {
                                 append(if (preferredAudio == UserPreferences.AUDIO_DUB) "English Dub" else "Japanese Sub")

@@ -33,12 +33,15 @@ object NovaThemeState {
         private set
     var oledBlack by mutableStateOf(false)
         private set
+    var customSpec by mutableStateOf(UserPreferences.CustomThemeSpec())
+        private set
     private var initialized = false
 
     fun ensureInitialized(context: Context) {
         if (!initialized) {
             preset = NovaThemePreset.fromId(UserPreferences.getThemePreset(context))
             oledBlack = UserPreferences.getPureBlackOledMode(context)
+            customSpec = UserPreferences.getCustomThemeSpec(context)
             initialized = true
         }
     }
@@ -46,6 +49,14 @@ object NovaThemeState {
     fun selectPreset(context: Context, newPreset: NovaThemePreset) {
         UserPreferences.setThemePreset(context, newPreset.id)
         preset = newPreset
+        initialized = true
+    }
+
+    fun updateCustomTheme(context: Context, spec: UserPreferences.CustomThemeSpec) {
+        UserPreferences.setCustomThemeSpec(context, spec)
+        UserPreferences.setThemePreset(context, NovaThemePreset.CUSTOM.id)
+        customSpec = spec
+        preset = NovaThemePreset.CUSTOM
         initialized = true
     }
 
@@ -113,7 +124,8 @@ fun NovaStreamMobileTheme(
 
     val tokens = NovaThemeTokens.forPreset(
         preset = NovaThemeState.preset,
-        oledBlack = NovaThemeState.oledBlack
+        oledBlack = NovaThemeState.oledBlack,
+        customSpec = NovaThemeState.customSpec
     )
     val colorScheme = tokens.toMaterialColorScheme()
     val view = LocalView.current

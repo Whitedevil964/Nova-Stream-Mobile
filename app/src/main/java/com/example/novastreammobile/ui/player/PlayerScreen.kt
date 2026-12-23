@@ -345,6 +345,18 @@ private fun persistEpisodeProgress(
                     )
                 }
                 val appCtx = com.example.novastreammobile.NovaStreamApp.instance
+                if (markWatched) {
+                    val drop = com.example.novastreammobile.data.local.UserPreferences.rollRareDrop(appCtx)
+                    if (drop != null) {
+                        android.os.Handler(android.os.Looper.getMainLooper()).post {
+                            android.widget.Toast.makeText(
+                                appCtx,
+                                "✨ RARE DROP UNLOCKED: ${drop.emoji} ${drop.label}!",
+                                android.widget.Toast.LENGTH_LONG
+                            ).show()
+                        }
+                    }
+                }
                 EpisodeDownloadManager.cleanupWatchedDownloadsAsync(appCtx)
                 EpisodeDownloadManager.triggerSmartDownloadsIfEnabled(
                     context = appCtx,
@@ -384,6 +396,7 @@ fun PlayerScreen(
     title: String,
     episodeNumber: Int,
     localFilePath: String? = null,
+    externalSubtitleUri: String? = null,
     posterUrl: String? = null,
     initialSeekMs: Long = 0L,
     alternativeTitle: String? = null,
@@ -494,7 +507,12 @@ fun PlayerScreen(
     }
     var currentInitialSeekMs by remember { mutableLongStateOf(initialSeekMs) }
     var activeLocalFilePath by remember { mutableStateOf(localFilePath) }
-    var isOfflineMode by remember { mutableStateOf(localFilePath != null && java.io.File(localFilePath).exists()) }
+    var isOfflineMode by remember {
+        mutableStateOf(
+            localFilePath != null &&
+                (localFilePath.startsWith("content://") || java.io.File(localFilePath).exists())
+        )
+    }
     var selectedAudioLang by remember { mutableStateOf(if (isHindiSection) "hi-IN" else UserPreferences.getPreferredAudioLanguage(context)) }
 
     val canAdvanceNext = if (isHindiSection) {
@@ -570,6 +588,9 @@ fun PlayerScreen(
         )
     }
     var showQualitySheet by remember { mutableStateOf(false) }
+    var upscaleMode by remember {
+        mutableStateOf(MobileUpscaleMode.fromId(UserPreferences.getAnime4KMode(context)))
+    }
     var skipTimes by remember(animeId, currentEpisode) { mutableStateOf<SkipTimes?>(null) }
 
     LaunchedEffect(animeId, title, currentEpisode) {
@@ -612,6 +633,17 @@ fun PlayerScreen(
             .build()
     }
     var exoPlayer by remember { mutableStateOf<ExoPlayer?>(null) }
+    LaunchedEffect(exoPlayer, upscaleMode) {
+        val player = exoPlayer ?: return@LaunchedEffect
+        try {
+            if (upscaleMode == MobileUpscaleMode.OFF) {
+                player.setVideoEffects(emptyList<androidx.media3.common.Effect>())
+            } else {
+                player.setVideoEffects(listOf(Anime4KGlEffect(upscaleMode)))
+            }
+        } catch (_: Throwable) {
+        }
+    }
     var isPlaying by remember { mutableStateOf(true) }
     var isBuffering by remember { mutableStateOf(true) }
         var useWebFallback by remember { mutableStateOf(false) }
@@ -781,7 +813,7 @@ fun PlayerScreen(
         }
         autoAdvanceCancelled = false
         showAutoAdvanceOverlay = false
-        if (activeLocalFilePath != null && java.io.File(activeLocalFilePath!!).exists()) {
+        if (activeLocalFilePath != null && (activeLocalFilePath!!.startsWith("content://") || java.io.File(activeLocalFilePath!!).exists())) {
             isOfflineMode = true
             isResolving = false
             return@LaunchedEffect
@@ -999,12 +1031,75 @@ fun PlayerScreen(
         }
     }
 
+    var showWatchPartyOverlay by remember { mutableStateOf(false) }
+    var wpJoinCodeInput by remember { mutableStateOf("") }
+    var wpChatInput by remember { mutableStateOf("") }
+    val realWatchedSecRef = remember { java.util.concurrent.atomic.AtomicInteger(0) }
+    LaunchedEffect(currentEpisode) { realWatchedSecRef.set(0) }
+    LaunchedEffect(exoPlayer, currentEpisode) {
+        while (true) {
+            kotlinx.coroutines.delay(1000L)
+            if (exoPlayer?.isPlaying == true) {
+                realWatchedSecRef.incrementAndGet()
+            }
+        }
+    }
+    val wpRoom by com.example.novastreammobile.data.sync.WatchPartyManager.room.collectAsState()
+    val currentFirebaseUid = remember {
+        try { com.google.firebase.auth.FirebaseAuth.getInstance().currentUser?.uid } catch (_: Exception) { null }
+    }
+
+    LaunchedEffect(wpRoom) {
+        val room = wpRoom ?: return@LaunchedEffect
+        val isHost = currentFirebaseUid != null && room.hostUid == currentFirebaseUid
+        if (isHost) {
+            while (wpRoom != null) {
+                kotlinx.coroutines.delay(2500L)
+                val p = exoPlayer ?: continue
+                com.example.novastreammobile.data.sync.WatchPartyManager.syncPlayback(
+                    isPlaying = p.isPlaying,
+                    positionSec = (p.currentPosition / 1000L).toInt().coerceAtLeast(0),
+                    episodeNumber = currentEpisode
+                )
+            }
+        } else {
+            val p = exoPlayer
+            if (p != null) {
+                val localSec = (p.currentPosition / 1000L).toInt()
+                if (kotlin.math.abs(localSec - room.position) > 3) {
+                    p.seekTo(room.position * 1000L)
+                }
+                if (room.isPlaying != p.playWhenReady) {
+                    p.playWhenReady = room.isPlaying
+                }
+            }
+        }
+    }
+
     // Setup ExoPlayer when stream is resolved or offline file is ready
     DisposableEffect(resolvedStream, activeSourceIndex, activeLocalFilePath, isOfflineMode) {
         if (isOfflineMode && activeLocalFilePath != null) {
-            val file = java.io.File(activeLocalFilePath!!)
-            if (file.exists()) {
-                val mediaItem = MediaItem.fromUri(Uri.fromFile(file))
+            val rawPath = activeLocalFilePath!!
+            val isContentUri = rawPath.startsWith("content://")
+            val file = if (isContentUri) null else java.io.File(rawPath)
+            if (isContentUri || (file != null && file.exists())) {
+                val videoUri = if (isContentUri) Uri.parse(rawPath) else Uri.fromFile(file)
+                val mediaBuilder = MediaItem.Builder().setUri(videoUri)
+                if (!externalSubtitleUri.isNullOrBlank()) {
+                    val lowerSub = externalSubtitleUri.lowercase()
+                    val subMime = when {
+                        lowerSub.endsWith(".ass") || lowerSub.endsWith(".ssa") -> androidx.media3.common.MimeTypes.TEXT_SSA
+                        lowerSub.endsWith(".vtt") -> androidx.media3.common.MimeTypes.TEXT_VTT
+                        else -> androidx.media3.common.MimeTypes.APPLICATION_SUBRIP
+                    }
+                    val subConfig = MediaItem.SubtitleConfiguration.Builder(Uri.parse(externalSubtitleUri))
+                        .setMimeType(subMime)
+                        .setLanguage("en")
+                        .setSelectionFlags(androidx.media3.common.C.SELECTION_FLAG_DEFAULT)
+                        .build()
+                    mediaBuilder.setSubtitleConfigurations(listOf(subConfig))
+                }
+                val mediaItem = mediaBuilder.build()
                 val seekStepMs = UserPreferences.getSeekDuration(context) * 1000L
                 val targetLangCode = when (selectedAudioLang) {
                     "hi-IN" -> "hin"
@@ -1030,6 +1125,7 @@ fun PlayerScreen(
                             isBuffering = playbackState == Player.STATE_BUFFERING
                             if (playbackState == Player.STATE_ENDED) {
                                 val durSec = if (this@apply.duration > 0) this@apply.duration / 1000f else 1440f
+                                val realWatched = realWatchedSecRef.get() >= 300 || (durSec < 600f && realWatchedSecRef.get() >= durSec * 0.5f)
                                 if (!autoAdvanceCancelled && canAdvanceNext) {
                                     showAutoAdvanceOverlay = true
                                     autoAdvanceCountdown = 5
@@ -1041,9 +1137,9 @@ fun PlayerScreen(
                                     animeTitle = title,
                                     episodeNumber = currentEpisode,
                                     posterUrl = posterUrl,
-                                    progressSec = durSec,
+                                    progressSec = if (realWatched) durSec else realWatchedSecRef.get().toFloat(),
                                     durationSec = durSec,
-                                    markWatched = true
+                                    markWatched = realWatched
                                 )
                             }
                         }
@@ -1070,7 +1166,8 @@ fun PlayerScreen(
                     try {
                         val posSec = (player.currentPosition / 1000f).coerceAtLeast(0f)
                         val durSec = if (player.duration > 0) player.duration / 1000f else 1440f
-                        val isWatched = durSec > 0 && (posSec / durSec >= 0.80f)
+                        val realWatched = realWatchedSecRef.get() >= 300 || (durSec < 600f && realWatchedSecRef.get() >= durSec * 0.5f)
+                        val isWatched = durSec > 0 && (posSec / durSec >= 0.80f) && realWatched
                         persistEpisodeProgress(
                             scope = coroutineScope,
                             videoId = historyVideoId,
@@ -1078,7 +1175,7 @@ fun PlayerScreen(
                             animeTitle = title,
                             episodeNumber = currentEpisode,
                             posterUrl = posterUrl,
-                            progressSec = posSec,
+                            progressSec = if (realWatched || posSec < 60f) posSec else realWatchedSecRef.get().toFloat(),
                             durationSec = durSec,
                             markWatched = isWatched
                         )
@@ -1189,6 +1286,7 @@ fun PlayerScreen(
                         isBuffering = playbackState == Player.STATE_BUFFERING
                         if (playbackState == Player.STATE_ENDED) {
                             val durSec = if (this@apply.duration > 0) this@apply.duration / 1000f else 1440f
+                            val realWatched = realWatchedSecRef.get() >= 300 || (durSec < 600f && realWatchedSecRef.get() >= durSec * 0.5f)
                             if (!autoAdvanceCancelled && canAdvanceNext) {
                                 showAutoAdvanceOverlay = true
                                 autoAdvanceCountdown = 5
@@ -1200,9 +1298,9 @@ fun PlayerScreen(
                                 animeTitle = title,
                                 episodeNumber = currentEpisode,
                                 posterUrl = posterUrl,
-                                progressSec = durSec,
+                                progressSec = if (realWatched) durSec else realWatchedSecRef.get().toFloat(),
                                 durationSec = durSec,
-                                markWatched = true
+                                markWatched = realWatched
                             )
                         }
                     }
@@ -1243,7 +1341,8 @@ fun PlayerScreen(
                 try {
                     val posSec = (player.currentPosition / 1000f).coerceAtLeast(0f)
                     val durSec = if (player.duration > 0) player.duration / 1000f else 1440f
-                    val isWatched = durSec > 0 && (posSec / durSec >= 0.80f)
+                    val realWatched = realWatchedSecRef.get() >= 300 || (durSec < 600f && realWatchedSecRef.get() >= durSec * 0.5f)
+                    val isWatched = durSec > 0 && (posSec / durSec >= 0.80f) && realWatched
                     persistEpisodeProgress(
                         scope = coroutineScope,
                         videoId = historyVideoId,
@@ -1251,7 +1350,7 @@ fun PlayerScreen(
                         animeTitle = title,
                         episodeNumber = currentEpisode,
                         posterUrl = posterUrl,
-                        progressSec = posSec,
+                        progressSec = if (realWatched || posSec < 60f) posSec else realWatchedSecRef.get().toFloat(),
                         durationSec = durSec,
                         markWatched = isWatched
                     )
@@ -1987,6 +2086,66 @@ fun PlayerScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
+                            // Watch Party Button (Option A)
+                            if (localFilePath.isNullOrBlank()) {
+                                IconButton(
+                                    onClick = {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        showWatchPartyOverlay = !showWatchPartyOverlay
+                                    },
+                                    modifier = Modifier
+                                        .size(42.dp)
+                                        .clip(CircleShape)
+                                        .background(Color(0xCC0E0F17))
+                                        .border(1.dp, if (wpRoom != null) Color(0xFF38BDF8) else CinemaBorder, CircleShape)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Person,
+                                        contentDescription = "Watch Party",
+                                        tint = Color(0xFF38BDF8)
+                                    )
+                                }
+                            }
+
+                            // Send to PC Handoff (Option C)
+                            if (localFilePath.isNullOrBlank()) {
+                                IconButton(
+                                    onClick = {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        val posSec = ((exoPlayer?.currentPosition ?: 0L) / 1000L).toInt().coerceAtLeast(0)
+                                        com.example.novastreammobile.data.sync.RealtimeCloudSyncManager.sendHandoffToPc(
+                                            animeId = animeId,
+                                            animeTitle = title,
+                                            poster = posterUrl ?: "",
+                                            episodeNumber = currentEpisode,
+                                            videoId = "${animeId}_ep_${currentEpisode}",
+                                            positionSeconds = posSec,
+                                            audioMode = selectedAudioLang,
+                                            isHindi = selectedAudioLang == "hi-IN"
+                                        ) { ok, err ->
+                                            android.os.Handler(android.os.Looper.getMainLooper()).post {
+                                                android.widget.Toast.makeText(
+                                                    context,
+                                                    if (ok) "Sent to NovaStream PC!" else (err ?: "Sign in with Google to send to PC"),
+                                                    android.widget.Toast.LENGTH_SHORT
+                                                ).show()
+                                            }
+                                        }
+                                    },
+                                    modifier = Modifier
+                                        .size(42.dp)
+                                        .clip(CircleShape)
+                                        .background(Color(0xCC0E0F17))
+                                        .border(1.dp, CinemaBorder, CircleShape)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Share,
+                                        contentDescription = "Send to PC",
+                                        tint = Color(0xFF34D399)
+                                    )
+                                }
+                            }
+
                             // PiP Mode Button
                             if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
                                 IconButton(
@@ -2388,6 +2547,43 @@ fun PlayerScreen(
 
                             Spacer(modifier = Modifier.weight(1f))
 
+                            // Built-in Anime4K GPU Upscaler Pill
+                            if (!useWebFallback) {
+                                Surface(
+                                    onClick = {
+                                        val next = upscaleMode.next()
+                                        upscaleMode = next
+                                        UserPreferences.setAnime4KMode(context, next.id)
+                                    },
+                                    shape = RoundedCornerShape(14.dp),
+                                    color = Color(0xCC0E0F17),
+                                    border = androidx.compose.foundation.BorderStroke(
+                                        1.dp,
+                                        if (upscaleMode != MobileUpscaleMode.OFF) playerAccent.copy(alpha = 0.8f) else Color.White.copy(alpha = 0.18f)
+                                    )
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Filled.AutoAwesome,
+                                            contentDescription = "4K Upscaler",
+                                            tint = if (upscaleMode != MobileUpscaleMode.OFF) playerAccent else Color.White.copy(alpha = 0.65f),
+                                            modifier = Modifier.size(12.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(4.dp))
+                                        Text(
+                                            text = upscaleMode.shortLabel,
+                                            fontSize = 11.sp,
+                                            color = if (upscaleMode != MobileUpscaleMode.OFF) Color.White else Color.White.copy(alpha = 0.7f),
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
+                                }
+                                Spacer(modifier = Modifier.width(6.dp))
+                            }
+
                             // Interactive Quality Badge Pill
                             Surface(
                                 onClick = {
@@ -2778,6 +2974,114 @@ fun PlayerScreen(
                         color = playerAccent,
                         fontWeight = FontWeight.SemiBold
                     )
+                }
+            }
+        }
+
+        if (showWatchPartyOverlay && !isInPipMode) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = 0.55f))
+                    .padding(16.dp),
+                contentAlignment = Alignment.CenterEnd
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(18.dp),
+                    color = Color(0xF212131E),
+                    border = androidx.compose.foundation.BorderStroke(1.dp, Color(0x33FFFFFF)),
+                    modifier = Modifier.width(300.dp).fillMaxHeight(0.85f)
+                ) {
+                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text("Watch Party", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                            TextButton(onClick = { showWatchPartyOverlay = false }) { Text("Close") }
+                        }
+                        val room = wpRoom
+                        if (room == null) {
+                            Button(
+                                onClick = {
+                                    com.example.novastreammobile.data.sync.WatchPartyManager.createRoom(
+                                        context = context,
+                                        animeId = animeId,
+                                        animeTitle = title,
+                                        poster = posterUrl ?: "",
+                                        episodeNumber = currentEpisode,
+                                        audioMode = selectedAudioLang,
+                                        isHindi = selectedAudioLang == "hi-IN",
+                                        isPlaying = exoPlayer?.isPlaying ?: true,
+                                        positionSec = ((exoPlayer?.currentPosition ?: 0L) / 1000L).toInt()
+                                    ) { created, err ->
+                                        if (created == null) {
+                                            Toast.makeText(context, err ?: "Failed", Toast.LENGTH_SHORT).show()
+                                        }
+                                    }
+                                },
+                                modifier = Modifier.fillMaxWidth()
+                            ) { Text("Start Watch Party") }
+                            OutlinedTextField(
+                                value = wpJoinCodeInput,
+                                onValueChange = { wpJoinCodeInput = it.uppercase().take(6) },
+                                label = { Text("6-char Room Code") },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            OutlinedButton(
+                                onClick = {
+                                    com.example.novastreammobile.data.sync.WatchPartyManager.joinRoom(context, wpJoinCodeInput) { joined, err ->
+                                        if (joined == null) {
+                                            Toast.makeText(context, err ?: "Room not found", Toast.LENGTH_SHORT).show()
+                                        }
+                                    }
+                                },
+                                modifier = Modifier.fillMaxWidth()
+                            ) { Text("Join Room") }
+                        } else {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column {
+                                    Text(room.roomCode, color = Color(0xFF38BDF8), fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                                    Text("${room.members.size} watching", color = Color.White.copy(alpha = 0.7f), fontSize = 11.sp)
+                                }
+                                TextButton(onClick = { com.example.novastreammobile.data.sync.WatchPartyManager.leaveRoom() }) {
+                                    Text("Leave", color = Color(0xFFF43F5E))
+                                }
+                            }
+                            androidx.compose.foundation.lazy.LazyColumn(
+                                modifier = Modifier.weight(1f).fillMaxWidth(),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                items(room.chat.size) { idx ->
+                                    val msg = room.chat[idx]
+                                    Text(
+                                        text = "${msg.username}: ${msg.text}",
+                                        color = Color.White.copy(alpha = 0.9f),
+                                        fontSize = 12.sp
+                                    )
+                                }
+                            }
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                                OutlinedTextField(
+                                    value = wpChatInput,
+                                    onValueChange = { wpChatInput = it },
+                                    placeholder = { Text("Chat...") },
+                                    singleLine = true,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Button(onClick = {
+                                    com.example.novastreammobile.data.sync.WatchPartyManager.sendChat(context, wpChatInput)
+                                    wpChatInput = ""
+                                }) { Text("Send") }
+                            }
+                        }
+                    }
                 }
             }
         }

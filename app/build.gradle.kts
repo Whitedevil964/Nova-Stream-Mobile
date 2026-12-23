@@ -22,8 +22,8 @@ android {
         applicationId = "com.example.novastreammobile"
         minSdk = 24
         targetSdk = 36
-        versionCode = 20
-        versionName = "2.6.6"
+        versionCode = 21
+        versionName = "2.6.7"
         buildConfigField("String", "GITHUB_RELEASE_REPO", "\"Whitedevil964/Nova-Stream-Mobile\"")
         buildConfigField("boolean", "IS_BETA", "false")
     }
@@ -131,6 +131,7 @@ dependencies {
   implementation("androidx.media3:media3-exoplayer:1.3.1")
   implementation("androidx.media3:media3-exoplayer-hls:1.3.1")
   implementation("androidx.media3:media3-datasource-okhttp:1.3.1")
+  implementation("androidx.media3:media3-effect:1.3.1")
   implementation("androidx.media3:media3-ui:1.3.1")
   
   // Palette

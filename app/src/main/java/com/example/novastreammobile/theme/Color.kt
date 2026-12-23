@@ -89,6 +89,56 @@ enum class NovaThemePreset(
         swatchSecondary = Color(0xFF904D00),
         swatchTertiary = Color(0xFF0047BF),
         swatchSurface = Color(0xFFF6FBF5)
+    ),
+    SHADOW_MONARCH(
+        id = "SHADOW_MONARCH",
+        displayName = "Shadow Monarch",
+        subtitle = "Obsidian void & abyssal violet",
+        isLight = false,
+        swatchPrimary = Color(0xFF8B5CF6),
+        swatchSecondary = Color(0xFF38BDF8),
+        swatchTertiary = Color(0xFFA855F7),
+        swatchSurface = Color(0xFF07060E)
+    ),
+    SAKURA_BLOSSOM(
+        id = "SAKURA_BLOSSOM",
+        displayName = "Sakura Blossom",
+        subtitle = "Velvet plum & cherry petal pink",
+        isLight = false,
+        swatchPrimary = Color(0xFFF472B6),
+        swatchSecondary = Color(0xFFFB7185),
+        swatchTertiary = Color(0xFFFBBF24),
+        swatchSurface = Color(0xFF130A12)
+    ),
+    CYBERPUNK_NEON(
+        id = "CYBERPUNK_NEON",
+        displayName = "Cyberpunk Neon",
+        subtitle = "Night city magenta & electric cyan",
+        isLight = false,
+        swatchPrimary = Color(0xFFEC4899),
+        swatchSecondary = Color(0xFF22D3EE),
+        swatchTertiary = Color(0xFFFACC15),
+        swatchSurface = Color(0xFF060A15)
+    ),
+    NICHIRIN_GOLD(
+        id = "NICHIRIN_GOLD",
+        displayName = "Nichirin Gold",
+        subtitle = "Forged charcoal & molten sun",
+        isLight = false,
+        swatchPrimary = Color(0xFFF59E0B),
+        swatchSecondary = Color(0xFFEF4444),
+        swatchTertiary = Color(0xFFFBBF24),
+        swatchSurface = Color(0xFF0F0B08)
+    ),
+    CUSTOM(
+        id = "CUSTOM",
+        displayName = "Custom Studio",
+        subtitle = "Your own hand-crafted palette",
+        isLight = false,
+        swatchPrimary = Color(0xFF8B5CF6),
+        swatchSecondary = Color(0xFFEC4899),
+        swatchTertiary = Color(0xFF10B981),
+        swatchSurface = Color(0xFF090910)
     );
 
     companion object {
@@ -303,7 +353,163 @@ object NovaThemeTokens {
         outlineVariant = Color(0xFFBDC9C1)
     )
 
-    fun forPreset(preset: NovaThemePreset, oledBlack: Boolean): NovaColorTokens {
+    val ShadowMonarch = NovaColorTokens(
+        preset = NovaThemePreset.SHADOW_MONARCH,
+        isLight = false,
+        primary = Color(0xFFA78BFA),
+        onPrimary = Color(0xFF1E0B4B),
+        primaryContainer = Color(0xFF7C3AED),
+        onPrimaryContainer = Color(0xFFEDE9FE),
+        secondary = Color(0xFF38BDF8),
+        onSecondary = Color(0xFF082F49),
+        secondaryContainer = Color(0xFF0284C7),
+        onSecondaryContainer = Color(0xFFE0F2FE),
+        tertiary = Color(0xFFC084FC),
+        onTertiary = Color(0xFF2E1065),
+        tertiaryContainer = Color(0xFF6B21A8),
+        onTertiaryContainer = Color(0xFFF3E8FF),
+        surface = Color(0xFF07060E),
+        surfaceContainerLowest = Color(0xFF040309),
+        surfaceContainerLow = Color(0xFF0E0C1A),
+        surfaceContainer = Color(0xFF141124),
+        surfaceContainerHigh = Color(0xFF1C1830),
+        surfaceContainerHighest = Color(0xFF25203E),
+        onSurface = Color(0xFFF5F3FF),
+        surfaceVariant = Color(0xFF1C1830),
+        onSurfaceVariant = Color(0xFFC4B5FD),
+        outlineVariant = Color(0xFF3B3063)
+    )
+
+    val SakuraBlossom = NovaColorTokens(
+        preset = NovaThemePreset.SAKURA_BLOSSOM,
+        isLight = false,
+        primary = Color(0xFFF472B6),
+        onPrimary = Color(0xFF3B0724),
+        primaryContainer = Color(0xFFDB2777),
+        onPrimaryContainer = Color(0xFFFCE7F3),
+        secondary = Color(0xFFFB7185),
+        onSecondary = Color(0xFF4C0519),
+        secondaryContainer = Color(0xFFE11D48),
+        onSecondaryContainer = Color(0xFFFFE4E6),
+        tertiary = Color(0xFFFBBF24),
+        onTertiary = Color(0xFF451A03),
+        tertiaryContainer = Color(0xFFB45309),
+        onTertiaryContainer = Color(0xFFFEF3C7),
+        surface = Color(0xFF130A12),
+        surfaceContainerLowest = Color(0xFF0C050B),
+        surfaceContainerLow = Color(0xFF1D101B),
+        surfaceContainer = Color(0xFF241422),
+        surfaceContainerHigh = Color(0xFF2F1B2C),
+        surfaceContainerHighest = Color(0xFF3B2337),
+        onSurface = Color(0xFFFDF2F8),
+        surfaceVariant = Color(0xFF2F1B2C),
+        onSurfaceVariant = Color(0xFFF9A8D4),
+        outlineVariant = Color(0xFF5A3152)
+    )
+
+    val CyberpunkNeon = NovaColorTokens(
+        preset = NovaThemePreset.CYBERPUNK_NEON,
+        isLight = false,
+        primary = Color(0xFFEC4899),
+        onPrimary = Color(0xFF420624),
+        primaryContainer = Color(0xFFBE185D),
+        onPrimaryContainer = Color(0xFFFCE7F3),
+        secondary = Color(0xFF22D3EE),
+        onSecondary = Color(0xFF083344),
+        secondaryContainer = Color(0xFF0891B2),
+        onSecondaryContainer = Color(0xFFCFFAFE),
+        tertiary = Color(0xFFFACC15),
+        onTertiary = Color(0xFF422006),
+        tertiaryContainer = Color(0xFFCA8A04),
+        onTertiaryContainer = Color(0xFFFEF9C3),
+        surface = Color(0xFF060A15),
+        surfaceContainerLowest = Color(0xFF03050C),
+        surfaceContainerLow = Color(0xFF0D1326),
+        surfaceContainer = Color(0xFF121A33),
+        surfaceContainerHigh = Color(0xFF192444),
+        surfaceContainerHighest = Color(0xFF222F57),
+        onSurface = Color(0xFFF8FAFC),
+        surfaceVariant = Color(0xFF192444),
+        onSurfaceVariant = Color(0xFF67E8F9),
+        outlineVariant = Color(0xFF27396B)
+    )
+
+    val NichirinGold = NovaColorTokens(
+        preset = NovaThemePreset.NICHIRIN_GOLD,
+        isLight = false,
+        primary = Color(0xFFF59E0B),
+        onPrimary = Color(0xFF2D1600),
+        primaryContainer = Color(0xFFD97706),
+        onPrimaryContainer = Color(0xFFFEF3C7),
+        secondary = Color(0xFFEF4444),
+        onSecondary = Color(0xFF450A0A),
+        secondaryContainer = Color(0xFFB91C1C),
+        onSecondaryContainer = Color(0xFFFEE2E2),
+        tertiary = Color(0xFFFBBF24),
+        onTertiary = Color(0xFF451A03),
+        tertiaryContainer = Color(0xFFB45309),
+        onTertiaryContainer = Color(0xFFFEF3C7),
+        surface = Color(0xFF0F0B08),
+        surfaceContainerLowest = Color(0xFF090604),
+        surfaceContainerLow = Color(0xFF1A130E),
+        surfaceContainer = Color(0xFF211811),
+        surfaceContainerHigh = Color(0xFF2B2017),
+        surfaceContainerHighest = Color(0xFF382A1E),
+        onSurface = Color(0xFFFFFBEB),
+        surfaceVariant = Color(0xFF2B2017),
+        onSurfaceVariant = Color(0xFFFCD34D),
+        outlineVariant = Color(0xFF523C28)
+    )
+
+    private fun parseHex(hex: String, fallback: Color): Color = try {
+        Color(android.graphics.Color.parseColor(hex))
+    } catch (_: Exception) {
+        fallback
+    }
+
+    fun fromCustom(spec: com.example.novastreammobile.data.local.UserPreferences.CustomThemeSpec): NovaColorTokens {
+        val pri = parseHex(spec.primaryHex, Color(0xFF8B5CF6))
+        val sec = parseHex(spec.secondaryHex, Color(0xFFEC4899))
+        val bg = parseHex(spec.bgHex, Color(0xFF090910))
+        val surf = parseHex(spec.surfaceHex, Color(0xFF12121D))
+        val textCol = if (spec.isLight) Color(0xFF111827) else Color(0xFFF8FAFC)
+        val mutedCol = if (spec.isLight) Color(0xFF4B5563) else Color(0xFF94A3B8)
+        val outlineCol = if (spec.isLight) Color(0xFFD1D5DB) else Color(0xFF33364A)
+        val onPri = if ((pri.red * 0.299f + pri.green * 0.587f + pri.blue * 0.114f) > 0.62f) Color(0xFF0B0B12) else Color.White
+        return NovaColorTokens(
+            preset = NovaThemePreset.CUSTOM,
+            isLight = spec.isLight,
+            primary = pri,
+            onPrimary = onPri,
+            primaryContainer = pri.copy(alpha = 0.24f),
+            onPrimaryContainer = textCol,
+            secondary = sec,
+            onSecondary = Color.White,
+            secondaryContainer = sec.copy(alpha = 0.24f),
+            onSecondaryContainer = textCol,
+            tertiary = sec,
+            onTertiary = Color.White,
+            tertiaryContainer = sec.copy(alpha = 0.20f),
+            onTertiaryContainer = textCol,
+            surface = bg,
+            surfaceContainerLowest = bg,
+            surfaceContainerLow = surf,
+            surfaceContainer = surf,
+            surfaceContainerHigh = surf,
+            surfaceContainerHighest = surf,
+            onSurface = textCol,
+            surfaceVariant = surf,
+            onSurfaceVariant = mutedCol,
+            outlineVariant = outlineCol
+        )
+    }
+
+    fun forPreset(
+        preset: NovaThemePreset,
+        oledBlack: Boolean,
+        customSpec: com.example.novastreammobile.data.local.UserPreferences.CustomThemeSpec =
+            com.example.novastreammobile.data.local.UserPreferences.CustomThemeSpec()
+    ): NovaColorTokens {
         val base = when (preset) {
             NovaThemePreset.VIVID_PRISM_DARK -> VividPrismDark
             NovaThemePreset.VIVID_PRISM_LIGHT -> VividPrismLight
@@ -311,6 +517,11 @@ object NovaThemeTokens {
             NovaThemePreset.SUNSET_DARK -> SunsetDark
             NovaThemePreset.CRIMSON_SKY -> CrimsonSky
             NovaThemePreset.FOREST_AMBER -> ForestAmber
+            NovaThemePreset.SHADOW_MONARCH -> ShadowMonarch
+            NovaThemePreset.SAKURA_BLOSSOM -> SakuraBlossom
+            NovaThemePreset.CYBERPUNK_NEON -> CyberpunkNeon
+            NovaThemePreset.NICHIRIN_GOLD -> NichirinGold
+            NovaThemePreset.CUSTOM -> fromCustom(customSpec)
         }
         return base.withOledBlack(oledBlack)
     }
