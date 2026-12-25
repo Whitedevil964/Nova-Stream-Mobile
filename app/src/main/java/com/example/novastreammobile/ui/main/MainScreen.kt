@@ -15,6 +15,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.List
+import androidx.compose.material.icons.filled.Forum
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Star
@@ -45,6 +46,7 @@ import com.example.novastreammobile.ui.components.OnboardingDialog
 import com.example.novastreammobile.ui.components.OnboardingMode
 import com.example.novastreammobile.ui.detail.AnimeDetailScreen
 import kotlinx.coroutines.launch
+import com.example.novastreammobile.ui.community.CommunityScreen
 import com.example.novastreammobile.ui.discover.DiscoverScreen
 import com.example.novastreammobile.ui.hindi.HindiDetailScreen
 import com.example.novastreammobile.ui.library.LibraryScreen
@@ -85,8 +87,8 @@ fun MainScreen(
     val initialDeepLink = com.example.novastreammobile.MainActivity.pendingDeepLink.value
     var currentScreen by remember { mutableStateOf<AppScreen>(initialDeepLink ?: AppScreen.MainFeed) }
     var selectedItem by remember { mutableIntStateOf(0) }
-    val items = listOf("Discover", "Library", "Stats", "Settings")
-    val icons = listOf(Icons.Filled.Home, Icons.AutoMirrored.Filled.List, Icons.Filled.Star, Icons.Filled.Settings)
+    val items = listOf("Discover", "Library", "Community", "Stats", "Settings")
+    val icons = listOf(Icons.Filled.Home, Icons.AutoMirrored.Filled.List, Icons.Filled.Forum, Icons.Filled.Star, Icons.Filled.Settings)
 
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
@@ -630,7 +632,8 @@ fun MainScreen(
                                             }
                                         }
                                     )
-                                    2 -> StatsScreen(
+                                    2 -> CommunityScreen()
+                                    3 -> StatsScreen(
                                         onOpenWrapped = {
                                             currentScreen = AppScreen.Wrapped
                                         },
@@ -656,7 +659,7 @@ fun MainScreen(
                                             }
                                         }
                                     )
-                                    3 -> SettingsScreen()
+                                    4 -> SettingsScreen()
                                 }
                             }
                         }

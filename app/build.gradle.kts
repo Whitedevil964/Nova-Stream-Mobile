@@ -22,8 +22,8 @@ android {
         applicationId = "com.example.novastreammobile"
         minSdk = 24
         targetSdk = 36
-        versionCode = 22
-        versionName = "2.6.7.1"
+        versionCode = 23
+        versionName = "2.6.8"
         buildConfigField("String", "GITHUB_RELEASE_REPO", "\"Whitedevil964/Nova-Stream-Mobile\"")
         buildConfigField("boolean", "IS_BETA", "false")
     }

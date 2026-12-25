@@ -544,7 +544,7 @@ private val ANDROID_UPDATE_HIGHLIGHTS = listOf(
         title = "Built-in Anime4K GPU Upscaler",
         desc = "Real-time OpenGL ES sharpening runs inside the Media3 player for crisp 4K anime lines without draining battery.",
         actionLabel = "Open player settings",
-        targetTab = 3,
+        targetTab = 4,
         icon = Icons.Filled.AutoAwesome
     ),
     WhatsNewHighlight(
@@ -562,7 +562,7 @@ private val ANDROID_UPDATE_HIGHLIGHTS = listOf(
         title = "Proportional XP & Global Rank",
         desc = "Earn accurate XP for movies and episodes, and sign in with Google to claim your spot on the global leaderboard.",
         actionLabel = "Open Rank & Stats",
-        targetTab = 2,
+        targetTab = 3,
         icon = Icons.Filled.Star
     ),
     WhatsNewHighlight(
